@@ -1,7 +1,7 @@
 import { partnerOf, teamOf } from "./constants";
 import { sofiaIn } from "./politics";
 import { rpsOver, rpsSeats } from "./rps";
-import { ownerSeat, sooliActor } from "./rules";
+import { declarationOver, nextToDeclare, ownerSeat, sooliActor } from "./rules";
 import type { Action } from "./actions";
 import type { GameState, Seat } from "./types";
 
@@ -25,10 +25,16 @@ export function nextTick(g: GameState): Tick | null {
 
   switch (g.phase) {
     case "declare":
+      /* All four have chosen, so the cards are turned one at a time until the
+         first rami. The last one stays up long enough to be read. */
       if (g.declIdx >= 4)
-        return { key: "declare:done", action: { type: "finishDeclare" }, delay: 0 };
-      /* A human seat's own declaration is a decision, not a timer. */
-      if (g.seats[g.declSeq[g.declIdx]] === "human") return null;
+        return declarationOver(g)
+          ? { key: "declare:done", action: { type: "finishDeclare" }, delay: 1200 }
+          : { key: `turn:${g.declUp}`, action: { type: "turnDeclared" }, delay: 700 };
+      /* Nobody waits for anybody else's choice, so the opponents choose while
+         a human is still thinking. A human seat's own is a decision, not a
+         timer. */
+      if (nextToDeclare(g, "ai") === null) return null;
       return { key: `declare:${g.declIdx}`, action: { type: "aiDeclare" }, delay: 620 };
 
     case "soolioffer":
@@ -153,7 +159,9 @@ export function nextTick(g: GameState): Tick | null {
    The other half of nextTick's question: nextTick says what happens by itself,
    this says which human seat has to act before anything else can. Null under a
    menu, under a screen, in a phase that advances itself, and for a seat marked
-   "ai" — the clock plays that one, so it is not waiting for anybody.
+   "ai" — the clock plays that one, so it is not waiting for anybody. The
+   declaration is the one phase where both answer at once: everybody chooses in
+   secret, so the opponents do it while a human is still thinking.
 
   It exists because a state may seat more than one human: the reducer refuses
   an action for a seat whose turn it is not, so an offline window has to follow
@@ -172,8 +180,7 @@ export function waitingSeat(g: GameState): Seat | null {
       return human(ownerSeat(g));
 
     case "declare":
-      if (g.declIdx >= 4) return null;
-      return human(g.declSeq[g.declIdx]);
+      return nextToDeclare(g, "human");
 
     case "soolioffer":
     case "sooligive":

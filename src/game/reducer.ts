@@ -66,6 +66,8 @@ import {
   ownerSeat,
   ownerTeam,
   scoresFor,
+  declarationOver,
+  nextToDeclare,
   sooliActor,
   sooliCandidates,
   swapTargets,
@@ -543,7 +545,11 @@ function pxGate(
 }
 
 /* ==================== the declaration: rami or nolo ====================
-   Tuppi: the elder hand (to the dealer's left) shows first, then clockwise.
+   Everybody chooses before anybody's choice is seen. Then the cards are turned
+   one at a time from the dealer's left, and the turning ends at the first rami:
+   that seat is the declarer, and nobody learns what the ones after it chose.
+   korttipeliopas.fi gives the order and the end; that the choice comes first,
+   as in Minnesota whist, is the game owner's rule.
    A red card = rami, a black one = nolo, no court cards and no ace.
    Rami is played if even one player declares it. */
 
@@ -555,14 +561,31 @@ export function declOrder(dealer: Seat): Seat[] {
 
 function showCardFor(d: GameState, p: Seat, decl: Mode, rng: Rng) {
   const wantRed = decl === "rami";
-  const cand = d.hands[p].filter((c) => c.r >= 2 && c.r <= 10 && SM[c.s].red === wantRed);
+  /* By uid, because each window lays a human's hand out its own way and all of
+     them have to turn the same card. */
+  const cand = d.hands[p]
+    .filter((c) => c.r >= 2 && c.r <= 10 && SM[c.s].red === wantRed)
+    .sort((a, b) => (a.uid < b.uid ? -1 : 1));
   return cand.length ? pick(rng, cand) : null;
+}
+
+/* The cards are drawn when the last choice is in and in the order they are
+   turned: drawn one by one, they would depend on who was quicker to choose. */
+function chooseDeclaration(d: GameState, p: Seat, decl: Mode, rng: Rng): void {
+  d.shows[p] = { decl, card: null };
+  d.declIdx++;
+  if (d.declIdx < 4) return;
+  for (const q of d.declSeq) {
+    const show = d.shows[q];
+    if (show) show.card = showCardFor(d, q, show.decl, rng);
+  }
 }
 
 function runDeclarations(d: GameState): void {
   d.phase = "declare";
   d.declSeq = declOrder(d.dealer);
   d.declIdx = 0;
+  d.declUp = 0;
 }
 
 function finishDeclare(d: GameState): void {
@@ -577,6 +600,8 @@ function finishDeclare(d: GameState): void {
     d.ramSeat = first;
     d.ramTeam = teamOf(first);
     d.leader = ((first + 3) % 4) as Seat; /* the declarer's right-hand side leads */
+    /* The cards after the first rami go back to the hand unseen. */
+    for (const p of d.declSeq.slice(d.declSeq.indexOf(first) + 1)) d.shows[p] = null;
   }
   d.turn = d.leader;
   const [def] = sooliCandidates(d);
@@ -1296,32 +1321,36 @@ function apply(d: GameState, action: Action, rng: Rng, mint: Mint): void {
     }
     case "finishSwap":
       if (d.seats[action.p] !== "human") return;
+      /* Sent twice, it would restart a round that has choices in it already. */
+      if (d.phase !== "swap") return;
       runDeclarations(d);
       return;
 
     /* --- the declaration --- */
     case "aiDeclare": {
-      const p = d.declSeq[d.declIdx];
-      if (p === undefined || d.seats[p] === "human") return;
-      const decl = aiDeclare(d, p);
-      d.shows[p] = { decl, card: showCardFor(d, p, decl, rng) };
-      d.declIdx++;
+      if (d.phase !== "declare") return;
+      const p = nextToDeclare(d, "ai");
+      if (p === null) return;
+      chooseDeclaration(d, p, aiDeclare(d, p), rng);
       return;
     }
     case "declare": {
       const p = action.p;
       if (d.seats[p] !== "human") return;
-      if (d.declSeq[d.declIdx] !== p) return;
+      if (d.phase !== "declare" || d.shows[p] !== null) return;
       /* The two forcing bosses bind the player only: an opponent under
          Pakkonolo may still take rami, which is the point of it. */
       const decl =
         d.boss?.id === "pakkorami" ? "rami" : d.boss?.id === "pakkonolo" ? "nolo" : action.decl;
-      d.shows[p] = { decl, card: showCardFor(d, p, decl, rng) };
-      d.declIdx++;
+      chooseDeclaration(d, p, decl, rng);
       return;
     }
+    case "turnDeclared":
+      if (d.phase !== "declare" || d.declIdx < 4 || declarationOver(d)) return;
+      d.declUp++;
+      return;
     case "finishDeclare":
-      if (d.phase !== "declare" || d.declIdx < 4) return;
+      if (d.phase !== "declare" || d.declIdx < 4 || !declarationOver(d)) return;
       finishDeclare(d);
       return;
 

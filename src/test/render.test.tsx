@@ -1293,6 +1293,77 @@ describe.each(LOCALE_ORDER)("rendering (%s)", (locale) => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  describe("a declaration stays secret until its card is turned", () => {
+    const at = (declIdx: number, declUp = 0) =>
+      loadedState({
+        phase: "declare",
+        boss: null,
+        mode: null,
+        ramSeat: null,
+        ramTeam: null,
+        declSeq: [1, 2, 3, 0],
+        declIdx,
+        declUp,
+        shows: [
+          { decl: "rami", card: card("H", 6) },
+          { decl: "nolo", card: card("C", 7) },
+          { decl: "rami", card: null },
+          declIdx === 4 ? { decl: "nolo", card: card("S", 5) } : null,
+        ],
+      });
+    const windows: [string, Seat, Net?][] = [
+      ["one who chose rami", 0],
+      ["another seat", 3],
+      ["the shared table", 0, stubNet({ role: "table", live: true, seat: null, status: "live" })],
+    ];
+
+    it.each(windows)("on the window of %s", (_label, seat, net) => {
+      for (const g of [at(3), at(4)]) {
+        const { container, unmount } = renderWith(g, <Seats />, locale, seat, net);
+        const chips = [...container.querySelectorAll(".showchip")].map((c) => c.textContent);
+        expect(chips).toEqual(Array(g.declIdx).fill(translate(locale, "table.chosen")));
+        expect(container.querySelector(".showchip.rami, .showchip.nolo")).toBeNull();
+        expect(container.textContent).not.toMatch(/RAMI|NOLO|♥|♣|♠/);
+        unmount();
+      }
+    });
+
+    /* Seat 1 is first and shows nolo; seat 2's rami ends it, so seats 3 and 0
+       keep theirs to themselves. */
+    it.each(windows)("and no further than the first rami, for %s", (_label, seat, net) => {
+      const { container } = renderWith(at(4, 2), <Seats />, locale, seat, net);
+      const chips = [...container.querySelectorAll(".showchip")];
+      const chosen = translate(locale, "table.chosen");
+      expect(chips.map((c) => c.textContent)).toEqual([
+        chosen,
+        "NOLO 7♣",
+        `RAMI ${translate(locale, "table.saidOnly")}`,
+        chosen,
+      ]);
+    });
+
+    it("asks at once, without telling what the others chose", () => {
+      const panel = (g: GameState) => {
+        const { container, unmount } = renderWith(g, <Panels />, locale, 3);
+        const text = container.querySelector("#declpanel")?.textContent ?? null;
+        unmount();
+        return text;
+      };
+      const first = panel(loadedState({ phase: "declare", boss: null, declSeq: [1, 2, 3, 0] }));
+      expect(first).toContain(translate(locale, "btn.showRami"));
+      expect(panel(at(3))).toBe(first);
+    });
+
+    it.each([
+      [3, "hint.declareWait"],
+      [4, "hint.declareTurn"],
+    ] as const)("takes the panel away once this seat has chosen (%i in)", (n, hint) => {
+      const { container } = renderWith(at(n), [<Panels key="p" />, <Hint key="h" />], locale, 0);
+      expect(container.querySelector("#declpanel")).toBeNull();
+      expect(container.querySelector(".hint")!.textContent).toBe(translate(locale, hint));
+    });
+  });
+
   /* The limit the panel tells the player is the one the bots declare by. */
   it("calls a hand good for rami from the bots' own limit", () => {
     const at = (rank: number) => {
@@ -4790,6 +4861,7 @@ describe.each(LOCALE_ORDER)("match sooli decisions (%s)", (locale) => {
           seats: ["human", "human", "human", "human"],
           declSeq: [1, 2, 3, 4].map((n) => ((dealer + n) % 4) as Seat),
           declIdx: 4,
+          declUp: 4,
           shows: [0, 1, 2, 3].map((p) => ({
             decl: p === 0 ? "rami" : "nolo",
             card: null,
@@ -5003,8 +5075,14 @@ describe.each(LOCALE_ORDER)("match sooli decisions (%s)", (locale) => {
       expect(rules).toContain(locale === "fi" ? "talon sääntö" : "house rule");
       expect(rules).toContain(locale === "fi" ? "ihmisille ennen botteja" : "humans before bots");
       expect(rules).toContain(locale === "fi" ? "jakajan vasemmalta" : "dealer's left");
-      expect(translateList(locale, "rules.tuppi").join(" ")).not.toContain(
-        locale === "fi" ? "talon sääntö" : "house rule",
+      /* The common list has one house rule of its own and labels it: choosing
+         the declaration in secret. Sooli's order is not among them. */
+      const house = translateList(locale, "rules.tuppi").filter((line) =>
+        line.includes(locale === "fi" ? "talon sääntö" : "house rule"),
+      );
+      expect(house).toHaveLength(1);
+      expect(house[0]).toContain(
+        locale === "fi" ? "Salassa valitseminen on talon" : "Choosing in secret is a house",
       );
     });
   });

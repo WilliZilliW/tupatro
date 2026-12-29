@@ -2,7 +2,7 @@ import { isStone, matchesSuit, rv, sameFace } from "./cards";
 import { partnerOf, teamOf } from "./constants";
 import { econOf } from "./economy";
 import { sofiaIn } from "./politics";
-import type { Card, GameState, Seat, Suit, TrickPlay } from "./types";
+import type { Card, GameState, Seat, SeatKind, Suit, TrickPlay } from "./types";
 
 /* ============================ game logic ============================
    The pure core always takes state as a parameter and never imports it. Each
@@ -28,6 +28,28 @@ export function sooliCandidates(
   return defenders.sort(
     (a, b) => Number(g.seats[a] === "ai") - Number(g.seats[b] === "ai") || order(a) - order(b),
   );
+}
+
+/* Who still has a card to choose in the declaration, first from the dealer's
+   left. The order decides nothing here: nobody sees the others' choices, so
+   nobody waits for them either. */
+export function nextToDeclare(
+  g: Pick<GameState, "declSeq" | "shows" | "seats">,
+  kind: SeatKind,
+): Seat | null {
+  return g.declSeq.find((p) => g.shows[p] === null && g.seats[p] === kind) ?? null;
+}
+
+/* Whether this seat's declaration card lies face up. No window may draw a
+   choice before it does. */
+export function declaredUp(g: Pick<GameState, "phase" | "declSeq" | "declUp">, p: Seat): boolean {
+  return g.phase !== "declare" || g.declSeq.indexOf(p) < g.declUp;
+}
+
+/* Whether the turning is over: the last card turned was a rami, or there are
+   no more of them. */
+export function declarationOver(g: Pick<GameState, "declSeq" | "declUp" | "shows">): boolean {
+  return g.declUp >= 4 || (g.declUp > 0 && g.shows[g.declSeq[g.declUp - 1]]?.decl === "rami");
 }
 
 /* Whose decision a sooli phase is waiting for: the soloist's, except while the

@@ -89,6 +89,7 @@ export type Action =
   /* the declaration */
   | { type: "aiDeclare" } /* auto */
   | { type: "declare"; p: Seat; decl: Mode }
+  | { type: "turnDeclared" } /* auto */
   | { type: "finishDeclare" } /* auto */
   /* sooli */
   | { type: "acceptSooli"; p: Seat }

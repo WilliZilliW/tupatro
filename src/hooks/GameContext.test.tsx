@@ -784,10 +784,13 @@ describe("the window follows the acting seat with multiple offline humans", () =
       expect(read("you")).toBe(String(seat));
       send({ type: "declare", p: seat as 0 | 1 | 2 | 3, decl: "nolo" });
     }
-    /* The fourth declaration leaves the round complete but not yet closed:
-       finishDeclare is the clock's step, so the timer has to run. */
+    /* All four are in, but the cards are turned and the round closed by the
+       clock: four cards and the finish, one timer after another. */
     expect(holder.g!.declIdx).toBe(4);
-    act(() => void vi.advanceTimersByTime(1000));
+    for (let i = 0; i < 5; i++) {
+      expect(holder.g!.phase).toBe("declare");
+      act(() => void vi.advanceTimersByTime(1500));
+    }
     expect(holder.g!.phase).toBe("play");
     expect(Number(read("you"))).toBe(holder.g!.turn);
   });

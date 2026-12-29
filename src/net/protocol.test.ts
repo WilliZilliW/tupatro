@@ -26,8 +26,8 @@ function midDeal(): GameState {
 /* Pinned so a version bump for a reducer-rule change (this one lets a second
    human play Rock-Paper-Scissors) is a deliberate edit here, not a drive-by
    one — see NET_VERSION's own comment for what v12 fixes. */
-it("NET_VERSION is 22", () => {
-  expect(NET_VERSION).toBe(22);
+it("NET_VERSION is 23", () => {
+  expect(NET_VERSION).toBe(23);
 });
 
 describe("the scope table", () => {
@@ -107,6 +107,7 @@ describe("the scope table", () => {
       [
         "aiDeclare",
         "aiSooli",
+        "turnDeclared",
         "finishDeclare",
         "aiPlay",
         "resolveTrick",
@@ -248,6 +249,7 @@ describe("the desync hash", () => {
     ["blindIdx", { blindIdx: g.blindIdx + 1 }],
     ["mode", { mode: g.mode === "rami" ? "nolo" : "rami" }],
     ["declIdx", { declIdx: g.declIdx + 1 }],
+    ["declUp", { declUp: g.declUp + 1 }],
     ["sooliSeat", { sooliSeat: 2 }],
     /* Who is human is the sharpest field of them all: nextTick returns null
        for a "human" seat, so a peer that thinks a chair is AI runs a step no

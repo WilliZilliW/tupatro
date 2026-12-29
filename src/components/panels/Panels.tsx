@@ -14,7 +14,7 @@ import { SwapPanel } from "./SwapPanel";
 /* The decision panel for the current phase. These are not modal: your own
    hand stays visible and rearrangeable while you decide. */
 export function Panels() {
-  const { phase, declSeq, declIdx, layNo, sooliSeat, seats } = useGameState();
+  const { phase, shows, layNo, sooliSeat, seats } = useGameState();
   const you = useViewSeat();
   const spectating = useSpectating();
 
@@ -46,8 +46,9 @@ export function Panels() {
   /* Politix likewise: the felt shows the table and the hand's own bar holds
      the controls. */
   if (phase === "pxturn" || phase === "pxdiscard") return null;
-  /* The opponents' declarations need no panel — only your own turn does. */
-  if (phase === "declare" && declSeq[declIdx] === you)
+  /* Up from the start of the round until this seat has chosen: nobody waits for
+     anybody else's choice. */
+  if (phase === "declare" && shows[you] === null)
     return (
       <DeclPanel>
         <DeclarePanel />

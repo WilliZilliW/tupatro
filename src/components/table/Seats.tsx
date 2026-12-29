@@ -1,5 +1,6 @@
 import { cardName, rv } from "../../game/cards";
 import { SEATS, partnerOf, sameTeam } from "../../game/constants";
+import { declaredUp } from "../../game/rules";
 import { useGameState } from "../../hooks/useGame";
 import { useSpectating } from "../../hooks/useNet";
 import { useViewSeat } from "../../hooks/useSeat";
@@ -60,11 +61,16 @@ export function Seats() {
               <div className="who">
                 {seatName(p, you)}
                 {g.dealer === p && <span className="dealerchip">{t("table.dealer")}</span>}
-                {sh && (
-                  <span className={`showchip ${sh.decl}`}>
-                    {sh.decl.toUpperCase()} {sh.card ? cardName(sh.card) : t("table.saidOnly")}
-                  </span>
-                )}
+                {/* Face down until its turn to be shown, on every window: a
+                    chair's own chip says no more than the others' do. */}
+                {sh &&
+                  (declaredUp(g, p) ? (
+                    <span className={`showchip ${sh.decl}`}>
+                      {sh.decl.toUpperCase()} {sh.card ? cardName(sh.card) : t("table.saidOnly")}
+                    </span>
+                  ) : (
+                    <span className="showchip">{t("table.chosen")}</span>
+                  ))}
               </div>
               <div className="sub">{info}</div>
             </div>

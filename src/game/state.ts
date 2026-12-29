@@ -86,7 +86,7 @@ export function createRun(
     dealer:3, phase:"blindselect",
     hands:[[],[],[],[]], trick:[], leader:0, turn:0,
     mode:null, ramSeat:null, ramTeam:null, shows:[null,null,null,null], voids:[[],[],[],[]],
-    declSeq:[], declIdx:0,
+    declSeq:[], declIdx:0, declUp:0,
     sooli:false, sooliSeat:null, sooliOrder:null, sooliBust:false, sooliExchange:null,
     tricks:[0,0], scored:0, base:0, target:0,
     deals:4, blindDeals:4, dealsLeft:4, blindScore:0, handScore:0, runScore:0,

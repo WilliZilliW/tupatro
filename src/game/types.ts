@@ -418,8 +418,11 @@ export type GameState = {
      gone by the time it matters: lookahead.ts reads it so that no bot imagines
      a card in a hand that has shown it cannot be there. */
   voids: [Suit[], Suit[], Suit[], Suit[]];
+  /* The order from the dealer's left, how many have chosen, and how many of
+     the chosen cards have been turned up in that order. */
   declSeq: Seat[];
   declIdx: number;
+  declUp: number;
 
   sooli: boolean;
   /* The seat the sooli was offered to, and so the one playing alone. Set when

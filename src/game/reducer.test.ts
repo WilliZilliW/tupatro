@@ -5,12 +5,20 @@ import { act, advance } from "./drive";
 import { pxMove } from "./politix";
 import { isKingOfClubs, isSofia, partyOf } from "./cards";
 import { econOf } from "./economy";
-import { gameReducer } from "./reducer";
+import { declOrder, gameReducer } from "./reducer";
 import { dealPoints } from "./points";
 import { governmentFor, puolueTrick, termOf } from "./puolue";
 import { dehydrate } from "./save";
 import { dealScores } from "./race";
-import { anySwapAvailable, legalCards, ownerSeat, ownerTeam, trickSize } from "./rules";
+import {
+  anySwapAvailable,
+  declarationOver,
+  declaredUp,
+  legalCards,
+  ownerSeat,
+  ownerTeam,
+  trickSize,
+} from "./rules";
 import { createRun, newEconomy } from "./state";
 import { withEcon, withOver, type StateOver } from "../test/factories";
 import { makeRng, seedHash } from "./rng";
@@ -83,11 +91,146 @@ describe("a deal runs to a result", () => {
 });
 
 describe("the declaration round", () => {
+  /* Nobody's choice is seen before everybody has made one, so nobody has to
+     wait for anybody else's either. */
+  describe("everybody chooses before the cards are turned", () => {
+    const table = (dealer: Seat) => {
+      const g = start("SECRET");
+      return {
+        ...g,
+        dealer,
+        declSeq: declOrder(dealer),
+        seats: ["human", "human", "human", "human"] as GameState["seats"],
+      };
+    };
+    const choose = (g: GameState, p: Seat, decl: Mode) =>
+      gameReducer(g, { type: "declare", p, decl });
+
+    it("takes the four choices in any order", () => {
+      let g = table(0);
+      for (const p of [0, 3, 1, 2] as Seat[]) {
+        expect(g.shows[p]).toBeNull();
+        g = choose(g, p, "nolo");
+        expect(g.shows[p]?.decl).toBe("nolo");
+      }
+      expect(g.declIdx).toBe(4);
+    });
+
+    it("lets nobody choose twice", () => {
+      const g = choose(table(0), 2, "nolo");
+      expect(choose(g, 2, "rami")).toBe(g);
+    });
+
+    /* The clock's own steps, one card at a time. */
+    const turn = (g: GameState) => {
+      const tick = nextTick(g);
+      expect(tick?.action.type).toBe("turnDeclared");
+      return gameReducer(g, tick!.action);
+    };
+    const all = (g: GameState, decl: (p: Seat) => Mode, order: Seat[] = [0, 1, 2, 3]) =>
+      order.reduce((s, p) => choose(s, p, decl(p)), g);
+
+    it("asks all four before the first card is turned, whatever they choose", () => {
+      let g: GameState = table(0);
+      for (const p of [1, 2, 3, 0] as Seat[]) {
+        for (const type of ["turnDeclared", "finishDeclare"] as const)
+          expect(gameReducer(g, { type })).toBe(g);
+        expect(nextTick(g)).toBeNull();
+        g = choose(g, p, "rami");
+      }
+      expect(turn(g).declUp).toBe(1);
+    });
+
+    it("turns the cards one at a time from the dealer's left", () => {
+      let g = all(table(1), () => "nolo", [3, 0, 2, 1]);
+      const up = (s: GameState) => ([0, 1, 2, 3] as Seat[]).filter((p) => declaredUp(s, p));
+      expect(up(g)).toEqual([]);
+      for (const seen of [[2], [2, 3], [0, 2, 3], [0, 1, 2, 3]]) {
+        expect(gameReducer(g, { type: "finishDeclare" })).toBe(g);
+        g = turn(g);
+        expect(up(g)).toEqual(seen);
+      }
+      expect(gameReducer(g, { type: "turnDeclared" })).toBe(g);
+      g = gameReducer(g, { type: "finishDeclare" });
+      expect(g.mode).toBe("nolo");
+      expect(g.shows.every((x) => x?.decl === "nolo")).toBe(true);
+    });
+
+    /* Seats 1 and 3 both chose rami, and neither the quickest nor the lowest
+       number declares: the first one turned does. */
+    it.each([
+      [0, 1, [2, 3, 0]],
+      [1, 3, [0, 1]],
+      [2, 3, [0, 1, 2]],
+      [3, 1, [2, 3]],
+    ] as [Seat, Seat, Seat[]][])(
+      "with dealer %i stops at seat %i, and the rest stay unseen",
+      (dealer, want, unseen) => {
+        for (const order of [
+          [0, 1, 2, 3],
+          [3, 2, 1, 0],
+        ] as Seat[][]) {
+          let g = all(table(dealer), (p) => (p === 1 || p === 3 ? "rami" : "nolo"), order);
+          while (!declarationOver(g)) g = turn(g);
+          expect(gameReducer(g, { type: "turnDeclared" })).toBe(g);
+          for (const p of unseen) expect(declaredUp(g, p)).toBe(false);
+
+          g = gameReducer(g, { type: "finishDeclare" });
+          expect(g.mode).toBe("rami");
+          expect(g.ramSeat).toBe(want);
+          expect(g.leader).toBe((want + 3) % 4);
+          for (const p of [0, 1, 2, 3] as Seat[])
+            expect(g.shows[p] === null, `seat ${p}`).toBe(unseen.includes(p));
+        }
+      },
+    );
+
+    it("leaves the last turned card up for a moment before play", () => {
+      let g = all(table(0), () => "rami");
+      g = turn(g);
+      const tick = nextTick(g);
+      expect(tick?.action.type).toBe("finishDeclare");
+      expect(tick?.delay).toBeGreaterThanOrEqual(1000);
+    });
+
+    it("turns the same cards whoever was quicker and however a hand is arranged", () => {
+      const seen = (["Q1", "Q2", "Q3", "Q4"] as const).map((seed) => {
+        const g: GameState = { ...table(0), hands: start(seed).hands };
+        const other: GameState = {
+          ...g,
+          hands: g.hands.map((h) => h.slice().reverse()) as GameState["hands"],
+        };
+        const [a, b] = [all(g, () => "nolo", [0, 1, 2, 3]), all(other, () => "nolo", [2, 3, 0, 1])];
+        expect(b.shows).toEqual(a.shows);
+        expect(b.rngState).toBe(a.rngState);
+        for (const p of [0, 1, 2, 3] as Seat[])
+          expect(g.hands[p].map((c) => c.uid)).toContain(a.shows[p]!.card!.uid);
+        return a.shows.map((x) => x!.card!.id).join(" ");
+      });
+      expect(new Set(seen).size).toBeGreaterThan(1);
+    });
+
+    it("draws no card before the last choice is in", () => {
+      const g = all(table(0), () => "nolo", [0, 1, 2]);
+      expect(g.shows.map((x) => x?.card)).toEqual([null, null, null, undefined]);
+    });
+
+    it("ignores a second finishSwap once the choosing has begun", () => {
+      const g = choose({ ...table(0) }, 2, "rami");
+      expect(gameReducer(g, { type: "finishSwap", p: 0 })).toBe(g);
+    });
+
+    it("starts the next deal with no card turned", () => {
+      const g = { ...table(0), declUp: 3, phase: "swap" as const };
+      expect(gameReducer(g, { type: "finishSwap", p: 0 }).declUp).toBe(0);
+    });
+  });
+
   it("plays rami if anyone shows rami, and seats the leader to the declarer's right", () => {
     let g = start("DECL");
     /* The player declares rami, so rami is certain to be played. */
     while (g.phase === "declare") {
-      g = g.declSeq[g.declIdx] === 0 ? act(g, { type: "declare", p: 0, decl: "rami" }) : advance(g);
+      g = g.shows[0] === null ? act(g, { type: "declare", p: 0, decl: "rami" }) : advance(g);
     }
     expect(g.mode).toBe("rami");
     expect(g.ramSeat).not.toBeNull();
@@ -100,7 +243,7 @@ describe("the declaration round", () => {
     const weak = g.hands.map((h) => h.map((c) => ({ ...c, r: 2 }))) as GameState["hands"];
     g = { ...g, hands: weak };
     while (g.phase === "declare") {
-      g = g.declSeq[g.declIdx] === 0 ? act(g, { type: "declare", p: 0, decl: "nolo" }) : advance(g);
+      g = g.shows[0] === null ? act(g, { type: "declare", p: 0, decl: "nolo" }) : advance(g);
     }
     expect(g.mode).toBe("nolo");
     expect(g.ramSeat).toBeNull();
@@ -110,7 +253,6 @@ describe("the declaration round", () => {
   it("forces rami under the Pakkorami boss", () => {
     let g = start("DECL");
     g = { ...g, boss: { id: "pakkorami", key: "boss.pakkorami" } };
-    while (g.declSeq[g.declIdx] !== 0) g = advance(gameReducer(g, { type: "aiDeclare" }));
     g = gameReducer(g, { type: "declare", p: 0, decl: "nolo" });
     expect(g.shows[0]?.decl).toBe("rami");
   });
@@ -118,7 +260,6 @@ describe("the declaration round", () => {
   it("forces nolo under the Pakkonolo boss", () => {
     let g = start("DECL");
     g = { ...g, boss: { id: "pakkonolo", key: "boss.pakkonolo" } };
-    while (g.declSeq[g.declIdx] !== 0) g = advance(gameReducer(g, { type: "aiDeclare" }));
     g = gameReducer(g, { type: "declare", p: 0, decl: "rami" });
     expect(g.shows[0]?.decl).toBe("nolo");
   });
@@ -130,11 +271,10 @@ describe("the declaration round", () => {
     let g = start("DECL");
     const strong = g.hands.map((h) => h.map((c) => ({ ...c, r: 14 }))) as GameState["hands"];
     g = { ...g, hands: strong, boss: { id: "pakkonolo", key: "boss.pakkonolo" } };
-    while (g.phase === "declare") {
-      g = g.declSeq[g.declIdx] === 0 ? act(g, { type: "declare", p: 0, decl: "rami" }) : advance(g);
-    }
-    expect(g.shows[0]?.decl).toBe("nolo");
-    expect([1, 2, 3].map((p) => g.shows[p as Seat]?.decl)).toEqual(["rami", "rami", "rami"]);
+    if (g.shows[0] === null) g = gameReducer(g, { type: "declare", p: 0, decl: "rami" });
+    while (g.declIdx < 4) g = gameReducer(g, nextTick(g)!.action);
+    expect(g.shows.map((s) => s?.decl)).toEqual(["nolo", "rami", "rami", "rami"]);
+    g = advance(g);
     expect(g.mode).toBe("rami");
   });
 });
@@ -302,7 +442,7 @@ const soolioffer = (): GameState => {
   for (const seed of ["SOOLI", "SOOLI2", "SOOLI3", "SOOLI4", "SOOLI5", "SOOLI6"]) {
     let g = start(seed);
     while (g.phase === "declare") {
-      g = g.declSeq[g.declIdx] === 0 ? act(g, { type: "declare", p: 0, decl: "nolo" }) : advance(g);
+      g = g.shows[0] === null ? act(g, { type: "declare", p: 0, decl: "nolo" }) : advance(g);
     }
     if (g.phase === "soolioffer") return g;
   }
@@ -693,9 +833,18 @@ describe("the clock's gates", () => {
   it("waits for a human declaration and plays an ai one, at any seat", () => {
     const g = start("TICKDECL");
     expect(g.phase).toBe("declare");
-    const p = g.declSeq[g.declIdx];
-    expect(nextTick(humanAt(g, p))).toBeNull();
-    expect(nextTick(humanAt(g, ((p + 1) % 4) as 0 | 1 | 2 | 3))?.action.type).toBe("aiDeclare");
+    for (const p of [0, 1, 2, 3] as Seat[]) {
+      let s = humanAt(g, p);
+      /* The other three choose without waiting for the human. */
+      for (let i = 0; i < 3; i++) {
+        expect(nextTick(s)?.action.type).toBe("aiDeclare");
+        s = gameReducer(s, { type: "aiDeclare" });
+      }
+      expect(s.shows[p]).toBeNull();
+      expect(waitingSeat(s)).toBe(p);
+      expect(nextTick(s)).toBeNull();
+      expect(gameReducer(s, { type: "aiDeclare" })).toBe(s);
+    }
   });
 
   it("waits for a human turn and plays an ai one, at any seat", () => {
@@ -1142,7 +1291,7 @@ describe("a run", () => {
   it("never leaves a legal move undiscoverable in the play phase", () => {
     let g = advance(gameReducer(createRun("MOVES"), { type: "startBlind" }));
     while (g.phase === "declare") {
-      g = g.declSeq[g.declIdx] === 0 ? act(g, { type: "declare", p: 0, decl: "nolo" }) : advance(g);
+      g = g.shows[0] === null ? act(g, { type: "declare", p: 0, decl: "nolo" }) : advance(g);
     }
     if (g.phase === "soolioffer") g = act(g, { type: "declineSooli", p: 0 });
     let guard = 0;
@@ -3504,7 +3653,12 @@ describe("waitingSeat", () => {
     ["an automatic phase", { phase: "resolve" } as StateOver],
     [
       "a finished declaration",
-      { phase: "declare", declSeq: [1, 2, 3, 0], declIdx: 4 } as StateOver,
+      {
+        phase: "declare",
+        declSeq: [1, 2, 3, 0],
+        declIdx: 4,
+        shows: Array(4).fill({ decl: "nolo", card: null }),
+      } as StateOver,
     ],
     ["an AI seat", { phase: "play", turn: 0, seats: ["ai", "ai", "ai", "ai"] } as StateOver],
   ])("returns null under %s", (_label, over) => {

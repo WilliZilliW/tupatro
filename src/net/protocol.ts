@@ -88,8 +88,11 @@ import type { GameState, Seat } from "../game/types";
   v22 changes the count a bot declares rami by. Every peer runs aiDeclare for
   itself on that tick, so a v21 peer shows another card on some hands and the
   deal has another declarer from there on.
+  v23 takes the declarations in any order and turns them up by an action of its
+  own, `turnDeclared`. A v22 peer refuses a choice that comes before its seat's
+  turn and does not know the action, so it stays behind from there on.
   Reject older engines before their rules diverge. */
-export const NET_VERSION = 22;
+export const NET_VERSION = 23;
 
 export const PLAYER_NAME_MAX = 20;
 
@@ -214,6 +217,7 @@ export const SCOPE: Record<Action["type"], Scope> = {
   /* the clock's */
   aiDeclare: "auto",
   aiSooli: "auto",
+  turnDeclared: "auto",
   finishDeclare: "auto",
   aiPlay: "auto",
   resolveTrick: "auto",
@@ -296,6 +300,7 @@ export function hashState(g: GameState): string {
       g.blindIdx,
       g.mode ?? "-",
       g.declIdx,
+      g.declUp,
       g.sooliSeat ?? "-",
       g.trick.map((t) => `${t.p}${t.card.uid}`).join(","),
       hands.join("|"),

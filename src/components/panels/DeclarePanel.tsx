@@ -5,17 +5,16 @@ import { useI18n } from "../../i18n/useI18n";
 import { Rich } from "../Rich";
 
 /* The declaration: rami or nolo. Hand strength first — that is what the
-   decision is made from. */
+   decision is made from. What the others have chosen is not told here: nobody's
+   card is turned before everybody has one down. */
 export function DeclarePanel() {
   const g = useGameState();
   const dispatch = useDispatch();
   const you = useViewSeat();
-  const { t, fmt, seatName } = useI18n();
+  const { t, fmt } = useI18n();
 
   const forcedRami = g.boss?.id === "pakkorami";
   const forcedNolo = g.boss?.id === "pakkonolo";
-  const prev = g.declSeq.slice(0, g.declIdx);
-  const already = prev.some((p) => g.shows[p]?.decl === "rami");
   const power = handPower(g, you);
 
   return (
@@ -28,17 +27,6 @@ export function DeclarePanel() {
           {t(power >= RAMI_POWER ? "declare.powerGood" : "declare.powerWeak")}
         </b>
       </div>
-      {prev.length > 0 && (
-        <div className="ln">
-          <span>{t("declare.alreadyShown")}</span>
-          <b>{prev.map((p) => `${seatName(p, you)} ${g.shows[p]?.decl ?? ""}`).join(" · ")}</b>
-        </div>
-      )}
-      {already && (
-        <p className="warn" style={{ marginTop: 8 }}>
-          {t("declare.ramiAlready")}
-        </p>
-      )}
       {(forcedRami || forcedNolo) && (
         <p className="warn" style={{ marginTop: 8 }}>
           {t(forcedRami ? "declare.forcedRami" : "declare.forcedNolo")}
