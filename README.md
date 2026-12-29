@@ -184,7 +184,7 @@ Three things are worth knowing before you host.
 npm install
 npm run dev        # Vite dev server with HMR
 npm run build      # tsc -b && vite build -> dist/
-npm test           # vitest run — 3,390 permanent tests in the last reported run
+npm test           # vitest run — 3,392 permanent tests in the last reported run
 npm run test:watch
 npm run typecheck
 npm run lint
@@ -211,7 +211,7 @@ tests.
 npm test
 ```
 
-3,390 permanent tests passed in the last reported run, along with lint, typecheck, formatting
+3,392 permanent tests passed in the last reported run, along with lint, typecheck, formatting
 and build. Both-defender sooli UI passed browser checks in both locales at 1280×500 and
 390×844. Tests use Vitest and are co-located with the code they cover. The rule tests
 import the real modules and call them with a plain state object — the core is pure, so no browser
@@ -652,7 +652,9 @@ and _Tikkivarkaus_ hands a trick to a side that did not win it.
   banner instead of hiding behind `rngState`. **`NET_VERSION` moved again, to 10, for Ikiliikkuja**:
   a v9 peer's reducer draws nothing when the ♣K is played, so the first one played in a Multiplayer Tupatro
   match diverges `rngState` and one wallet's box on that peer alone — the wire shape is unchanged,
-  the same case v3, v6, v7 and v9 itself already set.
+  the same case v3, v6, v7 and v9 itself already set. **And to 24 for the swap**: when two cards tie
+  on rank, `vaihtokauppa` trades the one whose uid sorts first, where a v23 peer took whichever
+  its own window had first in the hand.
 
 ## The challenges: Nami
 
@@ -979,7 +981,7 @@ so no snapshot is written and `rehydrate` refuses a payload naming the mode. It 
 (`2026-11-04-politix-multiplayer-lobby`): the host picks 2, 3 or 4 players and seats them in chairs 0 to 1, 0 to 2 or 0 to 3 on the
 room route or the code swap, the game's own `pxMove` AI plays any playing chair nobody takes, each
 player sees only their own hand, and a shared display shows the public board. A networked game files
-no board row. `NET_VERSION` is 23 (v14 seated the mode; v15 added the automatic draw and `pxPass`; v16 added the player count; v17 keeps the turn after a special-only play; v18 spends only the cards a take needs, keeps the turn after a take and refuses a play mixing politicking cards with specials; v19 refills the table at the end of the turn rather than after a take; v20 ends the game on End turn; v21 to v23 are tuppi's, see [How the bots play tuppi](#how-the-bots-play-tuppi) and [What comes from tuppi](#what-comes-from-tuppi)); every other mode's saves and boards are byte-identical.
+no board row. `NET_VERSION` is 24 (v14 seated the mode; v15 added the automatic draw and `pxPass`; v16 added the player count; v17 keeps the turn after a special-only play; v18 spends only the cards a take needs, keeps the turn after a take and refuses a play mixing politicking cards with specials; v19 refills the table at the end of the turn rather than after a take; v20 ends the game on End turn; v21 to v23 are tuppi's, see [How the bots play tuppi](#how-the-bots-play-tuppi) and [What comes from tuppi](#what-comes-from-tuppi), and v24 is [Multiplayer Tupatro](#the-challenges-multiplayer-tupatro)'s); every other mode's saves and boards are byte-identical.
 The 200-game sweep below stays an all-AI measurement. Its board is `tupatro-politix-v1` at version 3 (turns under the automatic draw are not comparable with the old ones) — a result (won, drawn, lost) and
 your party's turns, fewest first; rows from the two-party game are discarded by the version gate —
 and the single-player screen reads it. See

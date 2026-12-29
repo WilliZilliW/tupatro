@@ -91,8 +91,12 @@ import type { GameState, Seat } from "../game/types";
   v23 takes the declarations in any order and turns them up by an action of its
   own, `turnDeclared`. A v22 peer refuses a choice that comes before its seat's
   turn and does not know the action, so it stays behind from there on.
+  v24 settles a tie in the temppu vaihtokauppa by uid. A v23 peer takes the
+  first of two equal cards in the order its own window has the hand in, so it
+  can trade another card than the others do — a reducer-rule bump with no
+  message shape, SCOPE, hashState or guestMay change.
   Reject older engines before their rules diverge. */
-export const NET_VERSION = 23;
+export const NET_VERSION = 24;
 
 export const PLAYER_NAME_MAX = 20;
 
