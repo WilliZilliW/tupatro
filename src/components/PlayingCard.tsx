@@ -95,6 +95,10 @@ export function PlayingCard({ card, className, twin, ...rest }: Props) {
      Tuppi's twin in every other way but is left out here — the requirement
      named these two modes and not it, so it defaults to four colours. */
   const trad = g.challenge === "tuppi" || g.challenge === "race";
+  /* Traditional Tuppi is played with a plain deck: the ♣K, ♣Q and ♥Q are cards
+     like any other there and carry no face. Every other mode, the race
+     included, draws the three portraits. */
+  const faces = g.challenge !== "tuppi";
   return (
     <div
       className={cx("card", "s-" + card.s, trad && "trad", card.enh && "e-" + card.enh, className)}
@@ -103,11 +107,11 @@ export function PlayingCard({ card, className, twin, ...rest }: Props) {
     >
       <span className="r">{rankLabel(card.r)}</span>
       <span className="sm">{m.g}</span>
-      {isKingOfClubs(card) ? (
+      {faces && isKingOfClubs(card) ? (
         <img className="portrait" src={vaykka} alt="" />
-      ) : isQueenOfClubs(card) ? (
+      ) : faces && isQueenOfClubs(card) ? (
         <img className="portrait" src={katriRistiakka} alt="" />
-      ) : isSofia(card) ? (
+      ) : faces && isSofia(card) ? (
         <img className="portrait" src={sofia} alt="" />
       ) : g.challenge === "politiikka" && card.s === "D" && card.r === 13 ? (
         <span className="portrait">
@@ -137,9 +141,9 @@ export function PlayingCard({ card, className, twin, ...rest }: Props) {
         <span className="big">{m.g}</span>
       )}
       {e && <span className="ebadge">{e.g}</span>}
-      {/* Sofia's portrait above is unconditional, the same as the two club
-         honours': the ♥Q is a named character wherever it is drawn, not only
-         where her rule applies. The letter badge below is the opposite —
+      {/* Sofia's portrait above is drawn wherever the two club honours' are:
+         the ♥Q is a named character in every mode with faces, not only where
+         her rule applies. The letter badge below is the opposite —
          Politiikka's own rule marker, not an identity — so it stays gated to
          the one mode that rule exists in; everywhere else she is a portrait
          with no badge, same as a face card with no enhancement carries no
@@ -164,12 +168,12 @@ export function PlayingCard({ card, className, twin, ...rest }: Props) {
    HeartRose's V uses rather than ClubClover's and DiamondCornflower's
    filled shapes. All four suits have their glyph
    replaced now; the three existing honours (♣K, ♣Q, ♥Q/Sofia) keep their
-   own portraits above, unconditional in every mode, exactly as before.
+   own portraits above, in every mode but Traditional Tuppi.
    **Spades used to keep the plain ♠ glyph and carry the party's mark as a
    small corner badge (`.psbadge`) instead — that badge is gone now that the
    centre icon says the same thing more plainly, the same graphic register
    the other three suits already draw in.** Two more honours exist, but
-   Politiikka-only rather than unconditional like those three: ♦K and ♠Q are
+   Politiikka-only, unlike those three: ♦K and ♠Q are
    Kokoomus's and Perussuomalaiset's own party leaders, drawn as caricatures
    rather than photographs — see KokoomusLeader and PsLeader, below the four
    suit icons — because this mode's own satire is what asked for them, and

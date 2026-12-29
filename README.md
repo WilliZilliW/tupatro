@@ -184,7 +184,7 @@ Three things are worth knowing before you host.
 npm install
 npm run dev        # Vite dev server with HMR
 npm run build      # tsc -b && vite build -> dist/
-npm test           # vitest run — 3,346 permanent tests in the last reported run
+npm test           # vitest run — 3,347 permanent tests in the last reported run
 npm run test:watch
 npm run typecheck
 npm run lint
@@ -211,7 +211,7 @@ tests.
 npm test
 ```
 
-3,346 permanent tests passed in the last reported run, along with lint, typecheck, formatting
+3,347 permanent tests passed in the last reported run, along with lint, typecheck, formatting
 and build. Both-defender sooli UI passed browser checks in both locales at 1280×500 and
 390×844. Tests use Vitest and are co-located with the code they cover. The rule tests
 import the real modules and call them with a plain state object — the core is pure, so no browser
@@ -768,7 +768,8 @@ own invention, and it overrules WRPSA's replayed tie and first-to-two match outr
   sits for a two-second delay after its own reveal before the next one begins, so the outcome has
   time to register.
 - **The queen of hearts has her own portrait**, exactly like the two club honours', drawn in every
-  mode she is dealt into, not only here. Her face is a small photo, colour- and sharpness-matched by
+  mode she is dealt into but one: Traditional Tuppi is played with a plain deck, and the ♣K, ♣Q and
+  ♥Q carry no face there. Her face is a small photo, colour- and sharpness-matched by
   hand to the king and queen of clubs' own portraits so all three read as one set.
 - **Whichever card does not stand alone as the round's winner spins and flies off the felt once it
   turns.** The losing card, on an ordinary round — the winning card just sits there — and the code
