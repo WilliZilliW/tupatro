@@ -422,12 +422,16 @@ button{font-family:inherit; color:inherit}
 #declpanel h3{font-family:var(--font-d); font-weight:400; font-size:18px; margin:0 0 5px; color:var(--gold)}
 #declpanel p{font-size:12px; line-height:1.4; color:#B4C8BC; margin:0 0 8px}
 #declpanel .fine{font-size:10.5px; color:#7F9488; margin:4px 0 0}
-/* The buttons stay in view even when the panel scrolls. */
+/* The buttons stay in view even when the panel scrolls. The panel's bottom
+   padding counts against a sticky element, so `bottom` takes it back wherever
+   the padding is set: at 0 the row stood that much too high, over the last line
+   of the text above it. The shadow is no taller than the row's own margin, for
+   the same line's sake. */
 #declpanel .row{
-  position:sticky; bottom:0; z-index:2;
+  position:sticky; bottom:-14px; z-index:2;
   margin:10px -16px -14px; padding:10px 16px 14px;
   background:#0D1714;
-  box-shadow:0 -12px 16px 2px #0D1714;
+  box-shadow:0 -4px 6px 0 #0D1714;
 }
 #declpanel .btn{font-size:14px; padding:9px 15px}
 #declpanel .ln{display:flex; justify-content:space-between; gap:10px; font-size:12px; padding:3px 0; border-bottom:1px dashed #2A3B33}
@@ -995,7 +999,7 @@ button{font-family:inherit; color:inherit}
   .privbar button{font-size:10px; padding:5px 7px}
 
   #declpanel{width:calc(100% - 12px); max-height:calc(100% - 12px); padding:11px 12px}
-  #declpanel .row{margin:8px -12px -11px; padding:8px 12px 11px}
+  #declpanel .row{bottom:-11px; margin:8px -12px -11px; padding:8px 12px 11px}
   .sidedeck{gap:5px; margin:6px 0}
 
   .overlay{padding:12px}
@@ -1062,7 +1066,7 @@ button{font-family:inherit; color:inherit}
   .slot-n{top:calc(50% - 34px)} .slot-s{top:calc(50% + 34px)}
   .slot-w{left:calc(50% - 76px)} .slot-e{left:calc(50% + 76px)}
   #declpanel{max-height:calc(100% - 8px); padding:10px 12px}
-  #declpanel .row{margin:8px -12px -10px; padding:8px 12px 10px}
+  #declpanel .row{bottom:-10px; margin:8px -12px -10px; padding:8px 12px 10px}
   #declpanel h3{font-size:16px}
   .sidedeck{gap:5px; margin:6px 0}
   .overlay{padding:10px 12px}

@@ -85,8 +85,11 @@ import type { GameState, Seat } from "../game/types";
   so a v20 peer plays a different card at the first bot turn, and it draws the
   returned card from `rngState` where v21 has a `soolireturn` phase and a
   `sooliReturn` action it does not know.
+  v22 changes the count a bot declares rami by. Every peer runs aiDeclare for
+  itself on that tick, so a v21 peer shows another card on some hands and the
+  deal has another declarer from there on.
   Reject older engines before their rules diverge. */
-export const NET_VERSION = 21;
+export const NET_VERSION = 22;
 
 export const PLAYER_NAME_MAX = 20;
 

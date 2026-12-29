@@ -258,7 +258,7 @@ export const fi = {
   "declare.ramiAlready": "Rami on jo näytetty — jaosta tulee rami joka tapauksessa.",
   "declare.forcedRami": "Pomo pakottaa sinut näyttämään ramia.",
   "declare.forcedNolo": "Pomo pakottaa sinut näyttämään nolon.",
-  "declare.fine": "Hertta tai ruutu = <b>rami</b>, kerää 7 tikkiä 13:sta. Pata tai risti = <b>nolo</b>, väistä tikit. Rami voittaa, jos yksikin näyttää sitä. Voima: ässä 3, kuningas 2, rouva 1, jätkä ½ — rami kannattaa, kun voimaa on vähintään 8,5.",
+  "declare.fine": "Hertta tai ruutu = <b>rami</b>, kerää 7 tikkiä 13:sta. Pata tai risti = <b>nolo</b>, väistä tikit. Rami voittaa, jos yksikin näyttää sitä. Voima: ässä 3, kuningas 2, rouva 1½, jätkä 1, kymppi ja ysi ½. Yhden tai kahden kortin maa vie ½, puuttuva maa 1. Rami kannattaa, kun voimaa on vähintään 10.",
   "sooli.title": "Sooli?",
   "sooli.priority": "Talon sääntö: ihmiset ensin, sitten botit. Saman ryhmän vuorot kulkevat näyttöjärjestyksessä myötäpäivään jakajan vasemmalta. Ensimmäinen hyväksyjä soolaa; ohitus siirtää tarjouksen seuraavalle puolustajalle.",
   "sooli.body": "{who} näytti ramia. Puolustavan parin toinen pelaaja saa halutessaan pelata <b>yksin</b> ramaajia vastaan. Kumppanisi jättää korttinsa pöytään etkä saa viedä ainuttakaan tikkiä. Vaihdat kumppanisi kanssa yhden kortin sokkona, ja kumpikin valitsee itse minkä antaa, ässä on soolissa <b>pienin</b> kortti ja sinä pelaat aina viimeisenä. Sooli kannattaa vain poikkeuksellisen matalalla kädellä — ramaajat ajavat matalia kortteja pakottaakseen sinut tikille. Katso kätesi alta.",

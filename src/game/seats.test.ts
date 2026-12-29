@@ -113,16 +113,18 @@ const GOLDEN: Record<(typeof NAMED)[number], Golden> = {
    with it: every opponent chooses its cards by sampling now, and declares by
    another rule. SEATGOLD2 and SEATGOLD3 came to score nothing in any deal,
    which pins very little, so two seeds that do score took their place. */
+/* And for 2026-12-29-rami-nolo-choice, where a bot counts its whole hand when
+   it declares. The named seeds kept their literals. */
 /* In blocks of ten, and that is about the clock rather than the figure: a bot
    that samples makes the fifty one long synchronous test, and Vitest gives up
    on a worker that has not answered for a minute whatever the test's own
-   timeout says. The five sums add up to 294936. */
+   timeout says. The five sums add up to 246755. */
 const AGGREGATE = [
-  { from: 0, want: { sum: 53665, victory: 0, gameover: 8, limit: 2 } },
-  { from: 10, want: { sum: 51568, victory: 0, gameover: 9, limit: 1 } },
-  { from: 20, want: { sum: 67860, victory: 0, gameover: 9, limit: 1 } },
-  { from: 30, want: { sum: 63726, victory: 0, gameover: 6, limit: 4 } },
-  { from: 40, want: { sum: 58117, victory: 0, gameover: 8, limit: 2 } },
+  { from: 0, want: { sum: 51357, victory: 0, gameover: 8, limit: 2 } },
+  { from: 10, want: { sum: 49325, victory: 0, gameover: 9, limit: 1 } },
+  { from: 20, want: { sum: 54460, victory: 0, gameover: 9, limit: 1 } },
+  { from: 30, want: { sum: 48319, victory: 0, gameover: 7, limit: 3 } },
+  { from: 40, want: { sum: 43294, victory: 0, gameover: 9, limit: 1 } },
 ];
 
 describe("the engine's output is what it was", () => {
