@@ -23,6 +23,7 @@ describe.each(["race", "tuppi", "tupatro"] as const)("%s sooli", (challenge) => 
       dealer,
       declSeq: declOrder(dealer),
       declIdx: 4,
+      declUp: 4,
       seats,
       shows: SEATS.map((p) => ({
         decl: p === ram ? "rami" : "nolo",

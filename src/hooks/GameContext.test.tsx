@@ -493,7 +493,7 @@ describe("GameProvider writes a challenge to its own run slot", () => {
 
   it("writes the race's own slot at its first dealend, and none of the other three keys", () => {
     mount();
-    send({ type: "startChallenge", id: "race" });
+    send({ type: "startChallenge", id: "race", seed: "MATCH4" });
     for (let guard = 0; guard < 60_000; guard++) {
       const g = holder.g!;
       if (g.screen?.kind === "dealend" || g.screen?.kind === "raceover") break;
@@ -627,7 +627,7 @@ describe("GameProvider writes a challenge to its own run slot", () => {
 
   it("clears the slot at raceover, and still files the board row", () => {
     mount();
-    send({ type: "startChallenge", id: "race" });
+    send({ type: "startChallenge", id: "race", seed: "MATCH4" });
     for (let guard = 0; guard < 60_000; guard++) {
       const g = holder.g!;
       if (g.screen?.kind === "raceover") break;
@@ -784,10 +784,13 @@ describe("the window follows the acting seat with multiple offline humans", () =
       expect(read("you")).toBe(String(seat));
       send({ type: "declare", p: seat as 0 | 1 | 2 | 3, decl: "nolo" });
     }
-    /* The fourth declaration leaves the round complete but not yet closed:
-       finishDeclare is the clock's step, so the timer has to run. */
+    /* All four are in, but the cards are turned and the round closed by the
+       clock: four cards and the finish, one timer after another. */
     expect(holder.g!.declIdx).toBe(4);
-    act(() => void vi.advanceTimersByTime(1000));
+    for (let i = 0; i < 5; i++) {
+      expect(holder.g!.phase).toBe("declare");
+      act(() => void vi.advanceTimersByTime(1500));
+    }
     expect(holder.g!.phase).toBe("play");
     expect(Number(read("you"))).toBe(holder.g!.turn);
   });
@@ -843,7 +846,9 @@ describe("a match writes only its own board", () => {
   /* Plays a whole race through the real provider — no timers, the same way
      drive.ts does it — so what is asserted is the effect the app runs. */
   function playThrough(id: MatchId = "race") {
-    send({ type: "startChallenge", id });
+    /* A named seed, because a random one may take thirty deals or more and run
+       into the test's time limit on a slow machine. This one takes ten at most. */
+    send({ type: "startChallenge", id, seed: "MATCH4" });
     for (let guard = 0; guard < 60_000; guard++) {
       const g = holder.g!;
       if (g.screen?.kind === "raceover") return g;

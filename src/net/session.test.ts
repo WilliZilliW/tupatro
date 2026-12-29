@@ -4,7 +4,7 @@ import { guestSession, hostSession, type GuestSession, type HostSession } from "
 import { basicPolicy } from "../test/bot";
 import { makeDeck, makeMint } from "../game/cards";
 import { gameReducer } from "../game/reducer";
-import { sooliActor } from "../game/rules";
+import { nextToDeclare, sooliActor } from "../game/rules";
 import { nextTick } from "../game/schedule";
 import { pxMove } from "../game/politix";
 import { createRun } from "../game/state";
@@ -115,7 +115,7 @@ function waiting(g: GameState): Seat | null {
     case "swap":
       return human(0);
     case "declare":
-      return g.declIdx < 4 ? human(g.declSeq[g.declIdx]) : null;
+      return nextToDeclare(g, "human");
     case "soolioffer":
     case "sooligive":
     case "soolireturn":
@@ -683,7 +683,7 @@ describe("the host", () => {
       const w = wire();
       w.host.join("old", 3);
       w.host.receive("old", encodeMsg({ t: "hello", v: 3, as: "player" }));
-      expect(NET_VERSION).toBe(22);
+      expect(NET_VERSION).toBe(23);
       expect(w.status.host.some((s) => s.startsWith("version"))).toBe(true);
       expect(w.host.seatOf("old")).toBeUndefined();
       expect(w.guests.some(([peer]) => peer === "old")).toBe(false);

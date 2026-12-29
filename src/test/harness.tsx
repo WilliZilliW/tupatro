@@ -104,12 +104,16 @@ export function loadedState(over: StateOver = {}): GameState {
     mode: "rami",
     ramSeat: 1,
     ramTeam: 1,
-    shows: [
-      { decl: "nolo", card: card("S", 5) },
-      { decl: "rami", card: card("H", 6) },
-      { decl: "nolo", card: card("C", 7) },
-      { decl: "nolo", card: card("D", 8) },
-    ],
+    /* Nobody has chosen yet when a fixture asks for the declaration itself. */
+    shows:
+      rest.phase === "declare"
+        ? [null, null, null, null]
+        : [
+            { decl: "nolo", card: card("S", 5) },
+            { decl: "rami", card: card("H", 6) },
+            { decl: "nolo", card: card("C", 7) },
+            { decl: "nolo", card: card("D", 8) },
+          ],
     ...rest,
   };
   return withEcon(base, 0, {

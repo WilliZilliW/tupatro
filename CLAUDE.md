@@ -43,7 +43,7 @@ screens English output for.
 npm run dev        # Vite dev server with HMR on http://localhost:5173
 npm run build      # tsc -b && vite build -> dist/
 npm run preview    # serve the production build locally
-npm test           # vitest run — 3,357 permanent tests in the last reported run
+npm test           # vitest run — 3,390 permanent tests in the last reported run
 npm run test:watch # vitest in watch mode
 npm run typecheck  # tsc -b --noEmit
 npm run lint       # eslint
@@ -1094,16 +1094,16 @@ the README). It reuses `raceDeal`, `raceBase`, `raceScores`, `target`, the `race
   independent cumulative totals. `dealPoints` stays the raw point table; `MatchDealEnd` treats
   0–0 after a completed traditional deal as a reset, showing zero awarded points and explaining
   it in both locales. The September 9 spec supersedes the initial mode's cumulative assumption.
-  Measured pace is now much longer; README has the replacement figures. Early deal termination,
-  and stopping declarations at first rami remain separate gaps. Both-defender sooli is covered
+  Measured pace is now much longer; README has the replacement figures. Early deal termination
+  remains a separate gap; the declaration round does end at the first rami. Both-defender sooli is covered
   below for both match modes.
   **The reset raised `NET_VERSION` to 3; that version is historical now.** v2 peers still bank
-  cumulative points and would desync on the first reset. Current version **22** also requires the
+  cumulative points and would desync on the first reset. Current version **23** also requires the
   match-sooli rules (v4's), the room-first lobby roster (v5's), the `local` classification of
   `leaveChallenge` (v6's), bot sooli in the main run (v7's), the shared table's own `table`
   message (v8's), the fourth challenge id `"tupatro"` (v9's), Ikiliikkuja's own draw for the ♣K
   (v10's), the guest `resume`/`catchup` pair (v11's) and a second human playing
-  Rock-Paper-Scissors (v12's), rank breaking a same-throw Rock-Paper-Scissors round (v13's) and Politix's lobby seating, hash input and per-action comparison (v14's) and Politix's automatic draw at the start of every turn with `pxPass` in place of `pxDraw` (v15's) and Politix's player count (v16's) and Politix's turn continuing after a special-only play (v17's) and Politix's surplus return, turn continuing after a take and one kind of card per play (v18's) and Politix's table refilled at turn end (v19's) and Politix ending on End turn (v20's) and bots that look ahead with the partner's own choice of sooli card (v21's) and the count they declare rami by (v22's); hello, invitation and room-version gates
+  Rock-Paper-Scissors (v12's), rank breaking a same-throw Rock-Paper-Scissors round (v13's) and Politix's lobby seating, hash input and per-action comparison (v14's) and Politix's automatic draw at the start of every turn with `pxPass` in place of `pxDraw` (v15's) and Politix's player count (v16's) and Politix's turn continuing after a special-only play (v17's) and Politix's surplus return, turn continuing after a take and one kind of card per play (v18's) and Politix's table refilled at turn end (v19's) and Politix ending on End turn (v20's) and bots that look ahead with the partner's own choice of sooli card (v21's) and the count they declare rami by (v22's) and declarations taken in any order (v23's); hello, invitation and room-version gates
   keep older builds out. A reducer rule change
   can require a network-version bump even with an unchanged wire shape.
 - **The board is a fifth key, `tupatro-tuppi-v1`**, and `readRaceScores`/`writeRaceScores` take the
@@ -1716,7 +1716,7 @@ or marking itself this game's own. Two phases, `pxturn` and `pxdiscard` (every t
 lobby since `2026-11-04-politix-multiplayer-lobby`** (reversing the single-player-only line of both
 earlier Politix specs): `LobbyId` gained `"politix"`, `playsChair` in `net/seating.ts` seats the first
 `pxPlayers` chairs (the lobby's own 2, 3 or 4 picker), `hashState` appends a Politix component only when `g.politix` is set, `hashAfter` makes the
-seven Politix and trick-end actions ask for a comparison, and `NET_VERSION` is 22 (v19 refills the table at turn end, not after a take; v20 ends the game on End turn; v21 and v22 are the tuppi bots'). The game's `pxMove`
+seven Politix and trick-end actions ask for a comparison, and `NET_VERSION` is 23 (v19 refills the table at turn end, not after a take; v20 ends the game on End turn; v21 and v22 are the tuppi bots' and v23 the secret declaration's). The game's `pxMove`
 AI plays an empty playing chair, only the viewing seat's hand is drawn, and a networked game files no
 board row. Every other mode's saves are untouched; no screen precedes its result, so `"politix"` is in
 `Dropped` and `rehydrate` refuses a payload naming it. Its board is the ninth a component reads
@@ -1892,7 +1892,7 @@ Current measured figures are in the README. Update them when balance changes.
 
 ## Tests
 
-3,357 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
+3,390 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
 with the code they cover. Final both-defenders gates passed; browser probes covered both locales
 and match modes at 1280×500 and 390×844. The spec records the verification limits.
 
@@ -2038,6 +2038,15 @@ out for every card on offer, and the best average in `dealPoints` wins. Five thi
 
 It costs about a millisecond a card, which is why the seeded suites carry their own timeouts.
 
+**Nobody's declaration is drawn before all four are in.** The seats choose in any order, a bot while a
+human still thinks, so in this phase `waitingSeat` and `nextTick` both answer at once — the only phase
+where they do. Then `turnDeclared` turns the cards one at a time in `declSeq` order, `declUp` counts
+them, and `declarationOver(g)` ends it at the first rami: that seat declares, and `finishDeclare` clears
+the choices after it, because nobody at the table saw them. `declaredUp(g, p)` in `rules.ts` is the one
+test a component asks before it draws a choice; `g.shows` itself holds every choice from the moment it
+is made, on every peer. **The cards are drawn only when the fourth choice is in**, in `declSeq` order
+and from hands sorted by uid, or a seed would show other cards to a player who clicks faster.
+
 **What a bot declares is a count of the hand, `handPower` against `RAMI_POWER`, and the panel shows the
 player the same one** — so `declare.fine` in both catalogues changes with it. It is not played out
 like the cards are: imagining the deal both ways, and fitting every rank and the shape, measured no
@@ -2162,7 +2171,7 @@ terminal and nothing re-offers an invitation, so a drop there still ends the gam
 before this for the cases it still does not cover stands unchanged: the code where a latecomer can
 read it (`NetBanner` draws `net.room` as text while live) and an honest refusal on the window that
 arrives too late (`SessionStatus`'s `refused` member, `guestSession` mapping a `bye` **before**
-`welcomed()` to it and one after to `dropped`). The current version is **22** — see the two version
+`welcomed()` to it and one after to `dropped`). The current version is **23** — see the two version
 paragraphs above, and `docs/multiplayer.md`.
 
 **The lobby's Start stays enabled while a match is under way, and the new return button makes that

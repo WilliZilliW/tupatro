@@ -57,6 +57,8 @@ export function Hint() {
     if (g.phase === "sooligive") return t("hint.sooliGive");
     if (g.phase === "soolireturn") return t("hint.sooliReturn");
     if (g.phase === "sooliready") return t("hint.sooliStart");
+    if (g.phase === "declare" && g.declIdx >= 4) return t("hint.declareTurn");
+    if (g.phase === "declare" && g.shows[you] !== null) return t("hint.declareWait");
     if (g.phase === "declare" || g.phase === "soolioffer") return t("hint.declare");
     return "";
   };
