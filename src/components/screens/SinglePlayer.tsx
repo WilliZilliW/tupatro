@@ -79,7 +79,7 @@ export function SinglePlayer() {
   }
 
   return (
-    <Overlay>
+    <Overlay size="medium">
       <h2>{t("single.title")}</h2>
       <p className="dek">{t("single.dek")}</p>
       {/* The roguelike has a name, and it is the game's own: Tupatro. The
@@ -169,7 +169,7 @@ function ChallengeRow({ row }: { row: Challenge }) {
      around them: the name, description, position and best-result lines stay
      put, so the click that led here is still on screen. */
   return (
-    <li className="chalrow">
+    <li className={cx("chalrow", asking === row.id && "asking")}>
       <span className="chalglyph">{row.g}</span>
       <div className="chaltext">
         <h3>{nameOf(row)}</h3>
