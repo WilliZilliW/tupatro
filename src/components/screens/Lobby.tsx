@@ -800,7 +800,7 @@ export function Lobby() {
      the hosts' own, on the pages where a session exists and peers can be
      waiting on it. */
   return (
-    <Overlay>
+    <Overlay size="narrow">
       <h2>{t("lobby.title")}</h2>
       <p className="dek">{t("lobby.dek")}</p>
       <div className="row lobbyfoot">

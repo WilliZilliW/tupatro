@@ -445,3 +445,51 @@ describe.each(LOCALE_ORDER)("the start menu's two doors (%s)", (locale) => {
     });
   });
 });
+
+/* jsdom lays nothing out, so what a test can hold is which screens ask for
+   the narrower panel: the two that are only a column of buttons, the
+   single-player list, and nothing one step further in, where a form or a page
+   of prose needs the room. */
+describe.each(LOCALE_ORDER)("the menu screens' panel widths (%s)", (locale) => {
+  const panel = (c: HTMLElement) => c.querySelector(".panel")!.className;
+
+  it.each([
+    ["start", "panel narrow"],
+    ["single", "panel medium"],
+    ["lobby", "panel narrow"],
+  ] as const)("draws %s in %s", (menu, expected) => {
+    const { container } = renderWith({ ...started(), menu }, <Screens />, locale);
+    expect(panel(container)).toBe(expected);
+  });
+
+  it("gives the host's setup page and the join page the full width back", () => {
+    for (const key of ["btn.openRoom", "btn.joinGame"] as const) {
+      const { container, unmount } = renderWith(
+        { ...started(), menu: "lobby" },
+        <Screens />,
+        locale,
+      );
+      fireEvent.click(button(container, locale, key)!);
+      expect(panel(container)).toBe("panel");
+      unmount();
+    }
+  });
+});
+
+/* The replace question is given a line of its own by this class. Without it
+   the question sits beside the description, and on a phone its buttons run
+   past the row's edge — which jsdom cannot show, so the class is what is
+   held. */
+it.each(LOCALE_ORDER)("marks the row that is asking, and only while it asks (%s)", (locale) => {
+  const g: GameState = { ...started(), challenge: "tuppi", menu: "single" };
+  const { container } = renderWith(g, <Screens />, locale);
+  const asking = () => [...container.querySelectorAll<HTMLElement>(".chalrow.asking")];
+  const row = [...container.querySelectorAll<HTMLElement>(".chalrow")].find((r) =>
+    button(r, locale, "btn.continue"),
+  )!;
+  expect(asking()).toEqual([]);
+  fireEvent.click(button(row, locale, "btn.play")!);
+  expect(asking()).toEqual([row]);
+  fireEvent.click(button(row, locale, "btn.cancel")!);
+  expect(asking()).toEqual([]);
+});

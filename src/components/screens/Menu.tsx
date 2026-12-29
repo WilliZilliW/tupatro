@@ -56,7 +56,7 @@ export function Menu() {
   const other = locale === "fi" ? "en" : "fi";
 
   return (
-    <Overlay>
+    <Overlay size="narrow">
       <h2>{t("menu.title")}</h2>
       <p className="dek">{t("menu.dek")}</p>
       <div className="menubtns">
