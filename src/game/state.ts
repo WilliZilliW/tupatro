@@ -85,7 +85,7 @@ export function createRun(
     beaten:[false,false,false,false],
     dealer:3, phase:"blindselect",
     hands:[[],[],[],[]], trick:[], leader:0, turn:0,
-    mode:null, ramSeat:null, ramTeam:null, shows:[null,null,null,null],
+    mode:null, ramSeat:null, ramTeam:null, shows:[null,null,null,null], voids:[[],[],[],[]],
     declSeq:[], declIdx:0,
     sooli:false, sooliSeat:null, sooliOrder:null, sooliBust:false, sooliExchange:null,
     tricks:[0,0], scored:0, base:0, target:0,
@@ -119,7 +119,7 @@ const byRankThenSuit = (a: Card, b: Card) =>
    read rather than assumed:
 
    An AI's hand keeps the *engine's* order. A hand is a list `chooseAI` reads
-   in order and its heuristics break a tie by taking the first candidate, so
+   in order and its older rules break a tie by taking the first candidate, so
    the layout order laid over an opponent's hand would let a display decision
    change how the opponent plays. Nobody sees it, and tidiness for a hidden
    hand is not worth moving every literal in `seats.test.ts`.

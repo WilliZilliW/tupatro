@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { chooseSooliGive, shouldSooli, sooliRisk } from "./ai";
+import { chooseSooliGive, chooseSooliReturn, shouldSooli, sooliRisk } from "./ai";
 import { makeDeck, makeMint, rv } from "./cards";
 import { partnerOf, teamOf } from "./constants";
 import { gameReducer, declOrder } from "./reducer";
-import { legalCards, sooliCandidates, trickSize } from "./rules";
+import { legalCards, sooliActor, sooliCandidates, trickSize } from "./rules";
 import { nextTick, waitingSeat } from "./schedule";
 import { card, st } from "../test/factories";
 import type { Action } from "./actions";
 import type { GameState, Seat, SeatKind, Suit } from "./types";
 
 const SEATS: Seat[] = [0, 1, 2, 3];
-const PHASES = ["soolioffer", "sooligive", "sooliready"] as const;
+const PHASES = ["soolioffer", "sooligive", "soolireturn", "sooliready"] as const;
 const ROTATIONS = SEATS.flatMap((dealer) => SEATS.map((p) => ({ dealer, p })));
 
 describe.each(["race", "tuppi", "tupatro"] as const)("%s sooli", (challenge) => {
@@ -146,11 +146,28 @@ describe.each(["race", "tuppi", "tupatro"] as const)("%s sooli", (challenge) => 
         }
         expect(gameReducer(accepted, { type: "finishDeclare" })).toBe(accepted);
         const give: Action = { type: "sooliGive", p: b, uid: accepted.hands[b][0].uid };
-        const ready = gameReducer(accepted, give);
+        const given = gameReducer(accepted, give);
+        expect(given.phase).toBe("soolireturn");
+        expect(given.hands[b]).toHaveLength(12);
+        expect(given.hands[a]).toEqual(accepted.hands[a]);
+        expect(given.sooliExchange?.got).toBeNull();
+        expect(gameReducer(given, give)).toBe(given);
+        /* The partner picks the card, and any of the thirteen may go. */
+        const picked = given.hands[a][7];
+        const back: Action = { type: "sooliReturn", p: a, uid: picked.uid };
+        /* Nobody answers for the partner, the soloist included. */
+        for (const seat of SEATS.filter((q) => q !== a)) {
+          const uid = given.hands[seat][0].uid;
+          expect(gameReducer(given, { type: "sooliReturn", p: seat, uid })).toBe(given);
+        }
+        const ready = gameReducer(given, back);
         expect(ready.phase).toBe("sooliready");
+        expect(ready.sooliExchange?.got).toEqual(picked);
+        expect(ready.hands[b]).toContainEqual(picked);
+        expect(ready.rngState).toBe(accepted.rngState);
+        expect(gameReducer(ready, back)).toBe(ready);
         expect(ready.hands[b]).toHaveLength(13);
         expect(ready.hands[a]).toHaveLength(0);
-        expect(gameReducer(ready, give)).toBe(ready);
         const playing = gameReducer(ready, { type: "startSooliPlay", p: b });
         expect(playing.phase).toBe("play");
         expect(gameReducer(playing, { type: "startSooliPlay", p: b })).toBe(playing);
@@ -160,7 +177,9 @@ describe.each(["race", "tuppi", "tupatro"] as const)("%s sooli", (challenge) => 
     it.each(SEATS)("refuses every wrong human actor and phase for seat %i", (p) => {
       const first = offer(3, p, "human", "ai");
       const accepted = gameReducer(first, { type: "acceptSooli", p });
-      const ready = gameReducer(accepted, { type: "sooliGive", p, uid: accepted.hands[p][0].uid });
+      const given = gameReducer(accepted, { type: "sooliGive", p, uid: accepted.hands[p][0].uid });
+      /* The bot partner's own step, so this is the soloist's state again. */
+      const ready = tick(given);
       const actions: Action[] = [
         { type: "acceptSooli", p },
         { type: "declineSooli", p },
@@ -220,6 +239,14 @@ describe.each(["race", "tuppi", "tupatro"] as const)("%s sooli", (challenge) => 
       expect(chooseSooliGive(g, p)?.r).toBe(5);
     });
 
+    it("returns the lowest sooli rank, the ace first, and never a bad card", () => {
+      const ace = card("H", 14);
+      const g = withHand(st(), 2, [card("S", 13), card("S", 2), ace, card("D", 3)]);
+      expect(chooseSooliReturn(g, 2)).toBe(ace);
+      expect(chooseSooliReturn(withHand(g, 2, [card("S", 13), card("C", 6)]), 2)?.r).toBe(6);
+      expect(chooseSooliReturn(st(), 2)).toBeNull();
+    });
+
     it("discards the highest sooli rank, keeping aces low and ties stable", () => {
       const firstKing = card("C", 13);
       const hand = [card("S", 14), firstKing, card("H", 13), card("D", 2)];
@@ -245,16 +272,27 @@ describe.each(["race", "tuppi", "tupatro"] as const)("%s sooli", (challenge) => 
         expect(accepted.rngState).toBe(offered.rngState);
         expect(gameReducer(accepted, offerTick.action)).toBe(accepted);
         const giveTick = nextTick(accepted)!;
-        const ready = tick(accepted);
+        const given = tick(accepted);
+        expect(given.phase).toBe("soolireturn");
+        /* The partner is a person here, so the clock stops for their choice. */
+        expect(nextTick(given)).toBeNull();
+        expect(waitingSeat(given)).toBe(partnerOf(p));
+        const mateHand = accepted.hands[partnerOf(p)];
+        const choice = mateHand[mateHand.length - 1];
+        const back: Action = { type: "sooliReturn", p: partnerOf(p), uid: choice.uid };
+        for (const wrong of SEATS.filter((seat) => seat !== partnerOf(p)))
+          expect(gameReducer(given, { ...back, p: wrong })).toBe(given);
+        expect(gameReducer(given, { ...back, uid: "missing" })).toBe(given);
+        const ready = gameReducer(given, back);
         expect(ready.phase).toBe("sooliready");
         expect(ready.hands[p]).toHaveLength(13);
         expect(ready.hands[partnerOf(p)]).toEqual([]);
         expect(ready.sooliExchange?.gave.r).toBe(5);
-        expect(accepted.hands[partnerOf(p)]).toContainEqual(ready.sooliExchange?.got);
+        expect(ready.sooliExchange?.got).toEqual(choice);
         expect(ready.hands[p]).toContainEqual(ready.sooliExchange?.got);
         expect(ready.hands[p]).not.toContainEqual(ready.sooliExchange?.gave);
-        expect(ready.rngState).not.toBe(accepted.rngState);
-        expect(tick(accepted)).toEqual(ready);
+        expect(ready.rngState).toBe(accepted.rngState);
+        expect(gameReducer(given, back)).toEqual(ready);
         expect(gameReducer(ready, giveTick.action)).toBe(ready);
         const readyTick = nextTick(ready)!;
         expect(new Set([offerTick.key, giveTick.key, readyTick.key]).size).toBe(3);
@@ -290,10 +328,17 @@ describe.each(["race", "tuppi", "tupatro"] as const)("%s sooli", (challenge) => 
       "waits for humans and ticks for any mode that reaches an AI sooli seat in %s",
       (phase) => {
         for (const p of SEATS) {
-          const human = { ...offer(3, p, "human", "ai"), phase };
+          /* The partner acts in one phase of the four, the soloist in the rest. */
+          const returning = phase === "soolireturn";
+          const actor = returning ? partnerOf(p) : p;
+          const human = {
+            ...offer(3, p, returning ? "ai" : "human", returning ? "human" : "ai"),
+            phase,
+            sooliSeat: p,
+          };
           expect(nextTick(human)).toBeNull();
-          expect(waitingSeat(human)).toBe(p);
-          const a: Action = { type: "aiSooli", p, phase };
+          expect(waitingSeat(human)).toBe(actor);
+          const a: Action = { type: "aiSooli", p: actor, phase };
           expect(gameReducer(human, a)).toBe(human);
           const ai = { ...offer(3, p, "ai", "ai"), phase, sooliSeat: p };
           expect(nextTick(ai)).not.toBeNull();
@@ -425,5 +470,55 @@ describe("enhancements change the own-hand sooli policy", () => {
     expect(risk.high).toBe(1);
     expect(risk.lowGuards).toBe(2);
     expect(shouldSooli(g, 2)).toBe(true);
+  });
+});
+
+/* The second half of the exchange, in states whose exchange is really under
+   way, so that a guard that lets the wrong action through has something to
+   move. Seat 2 solos and seat 0 gives. */
+describe("the partner's return", () => {
+  const returning = (over: Partial<GameState> = {}) =>
+    st({
+      phase: "soolireturn",
+      mode: "rami",
+      sooli: true,
+      ramSeat: 1,
+      ramTeam: 1,
+      sooliSeat: 2,
+      sooliExchange: { gave: card("D", 13), got: null },
+      seats: ["human", "ai", "human", "ai"],
+      hands: [[card("S", 14), card("H", 3)], [card("C", 4)], [card("C", 5)], [card("C", 6)]],
+      ...over,
+    });
+
+  it("cannot be sent on a bot partner's behalf", () => {
+    const g = returning({ seats: ["ai", "ai", "human", "ai"] });
+    expect(gameReducer(g, { type: "sooliReturn", p: 0, uid: g.hands[0][0].uid })).toBe(g);
+  });
+
+  it("cannot be sent by the soloist once the exchange is done", () => {
+    const g = returning({
+      phase: "sooliready",
+      sooliExchange: { gave: card("D", 13), got: card("S", 2) },
+    });
+    expect(gameReducer(g, { type: "sooliReturn", p: 2, uid: g.hands[2][0].uid })).toBe(g);
+  });
+
+  it.each(["human", "ai"] as const)("leaves the %s soloist's hand in order", (kind) => {
+    const g = returning({ seats: ["human", "ai", kind, "ai"] });
+    const next = gameReducer(g, { type: "sooliReturn", p: 0, uid: g.hands[0][0].uid });
+    expect(next.phase).toBe("sooliready");
+    expect(next.hands[2].map((c) => c.id)).toEqual(["S14", "C5"]);
+  });
+
+  /* The clock keys its timer on the tick, so two bot steps in a row under one
+     key would leave the second waiting for ever. */
+  it("has a tick of its own between two bots", () => {
+    const g = returning({ seats: ["ai", "ai", "ai", "ai"] });
+    expect(nextTick({ ...g, phase: "sooligive" })!.key).not.toBe(nextTick(g)!.key);
+  });
+
+  it("is nobody's decision once play begins", () => {
+    expect(sooliActor({ phase: "play", sooliSeat: 2 })).toBeNull();
   });
 });

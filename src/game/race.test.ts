@@ -180,7 +180,7 @@ describe("every seeded match terminates", () => {
   /* These seeds produce AI-busted sooli even though the human declines.
      Observe the actual completed deal, not just a zero in playRace's ledger,
      to distinguish the legitimate zero from accidentally dropping points. */
-  it.each(["RACE14", "RACE43"])("banks nothing for %s's AI-busted sooli", (seed) => {
+  it.each(["RACE14", "RACE81"])("banks nothing for %s's AI-busted sooli", (seed) => {
     let s = advance(gameReducer(createRun(seed), { type: "startChallenge", id: "race", seed }));
     for (let i = 0; i < 60; i++) {
       const before = s.raceScores;

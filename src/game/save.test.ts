@@ -412,7 +412,7 @@ function onward(state: GameState): { state: GameState; scores: number[] } {
 }
 
 describe("a resumed run plays on identically", () => {
-  const saved = runWithJoker("SAVERUN");
+  const saved = runWithJoker("SAVERUN2");
 
   it("reached a shop with a scoring joker owned", () => {
     /* A vacuous round trip would prove nothing: the point is the effects. */

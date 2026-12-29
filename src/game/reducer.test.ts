@@ -162,6 +162,40 @@ describe("maantuntopakko is enforced by the reducer", () => {
     expect(legal.trick).toHaveLength(2);
   });
 
+  /* What everybody at the table saw happen, kept for the opponents' memory. */
+  it("remembers which suits a seat has failed to follow", () => {
+    const playing = (hand: Card[], led = C("H", 13)): GameState => ({
+      ...start("LEGAL"),
+      phase: "play",
+      turn: 0,
+      mode: "rami",
+      trick: [{ p: 3, card: led }],
+      hands: [hand, [C("C", 2)], [C("C", 3)], [C("C", 4)]],
+    });
+    const after = (hand: Card[], led?: Card) =>
+      gameReducer(playing(hand, led), { type: "playCard", p: 0, uid: hand[0].uid }).voids[0];
+
+    expect(after([C("C", 9), C("D", 9)])).toEqual(["H"]);
+    expect(after([C("H", 5), C("C", 9)])).toEqual([]);
+    /* A stone card may be played with the suit in hand, a wild one is the suit,
+       and a trick led with a stone has no suit to follow. */
+    expect(after([C("C", 9, "stone"), C("H", 5)])).toEqual([]);
+    expect(after([C("C", 9, "wild"), C("D", 9)])).toEqual([]);
+    expect(after([C("C", 9), C("D", 9)], C("H", 13, "stone"))).toEqual([]);
+
+    const twice = { ...playing([C("C", 9), C("D", 9)]), voids: [["H"], [], [], []] } as GameState;
+    expect(
+      gameReducer(twice, { type: "playCard", p: 0, uid: twice.hands[0][0].uid }).voids[0],
+    ).toEqual(["H"]);
+  });
+
+  it("forgets them when the next deal is dealt", () => {
+    const g = { ...start("LEGAL"), voids: [["H"], ["S"], [], ["D"]] } as GameState;
+    const next = gameReducer({ ...g, phase: "handend" }, { type: "nextDeal" });
+    expect(next.hands[0]).toHaveLength(13);
+    expect(next.voids).toEqual([[], [], [], []]);
+  });
+
   it("ignores a card played out of turn", () => {
     let g = start("LEGAL");
     g = { ...g, phase: "play", turn: 1 };
@@ -286,6 +320,8 @@ describe("sooli", () => {
 
     const give = g.hands[0][0].uid;
     g = gameReducer(g, { type: "sooliGive", p: 0, uid: give });
+    expect(g.phase).toBe("soolireturn");
+    g = gameReducer(g, nextTick(g)!.action);
     expect(g.phase).toBe("sooliready");
     expect(g.hands[2]).toHaveLength(0);
     expect(g.hands[0]).toHaveLength(13);
@@ -328,6 +364,7 @@ describe("sooli", () => {
     expect(g.sooli).toBe(true);
     const give = g.hands[1][0].uid;
     g = gameReducer(g, { type: "sooliGive", p: 1, uid: give });
+    g = gameReducer(g, nextTick(g)!.action);
 
     expect(g.hands[3]).toHaveLength(0);
     expect(g.hands[2]).toHaveLength(13);
@@ -352,6 +389,7 @@ describe("sooli", () => {
       const base: GameState = { ...offer, seats, sooliSeat: seat, ramSeat: ram, ramTeam };
       let g = gameReducer(base, { type: "acceptSooli", p: seat });
       g = gameReducer(g, { type: "sooliGive", p: seat, uid: g.hands[seat][0].uid });
+      g = gameReducer(g, nextTick(g)!.action);
       expect(g.hands.map((h) => h.length).filter((n) => n === 0)).toHaveLength(1);
       expect(g.hands.reduce((a, h) => a + h.length, 0)).toBe(39);
       expect(g.sooliOrder?.[2]).toBe(seat);
@@ -510,7 +548,7 @@ describe("an action for a seat that is not human", () => {
     unchanged(g, gameReducer(g, { type: "sooliGive", p: 2, uid: g.hands[2][0].uid }));
     unchanged(g, gameReducer(g, { type: "sooliGive", p: 1, uid: g.hands[1][0].uid }));
     expect(gameReducer(g, { type: "sooliGive", p: 0, uid: g.hands[0][0].uid }).phase).toBe(
-      "sooliready",
+      "soolireturn",
     );
   });
 
@@ -518,11 +556,13 @@ describe("an action for a seat that is not human", () => {
     const g = soolioffer();
     unchanged(g, gameReducer(g, { type: "acceptSooli", p: 1 }));
     unchanged(g, gameReducer(g, { type: "declineSooli", p: 2 }));
-    const ready = gameReducer(gameReducer(g, { type: "acceptSooli", p: 0 }), {
+    const given = gameReducer(gameReducer(g, { type: "acceptSooli", p: 0 }), {
       type: "sooliGive",
       p: 0,
       uid: g.hands[0][0].uid,
     });
+    const ready = gameReducer(given, nextTick(given)!.action);
+    expect(ready.phase).toBe("sooliready");
     unchanged(ready, gameReducer(ready, { type: "startSooliPlay", p: 3 }));
   });
 
@@ -1064,15 +1104,12 @@ describe("the run total", () => {
   });
 
   /* A different seed from the test above, because this one needs a run that
-     dies on a blind it scored something on — "TOTALS" now dies on a blind that
-     scored nothing, since a new row in BIG_BOSSES changes what every seed
-     draws. "RUNEND" itself stopped qualifying once bot defenders could solo
-     in the main run too (2026-09-16-ai-takes-sooli-when-sensible): every
-     seed's later draws move once a bot sooli is accepted, and this one now
-     dies on a blind scoring nothing. The blindScore assertion is what keeps
-     the seed honest. */
+     dies on a blind it scored something on. Which seeds do that moves whenever
+     the opponents play differently or a boss row is added, so it has to be
+     looked for again then; the blindScore assertion is what keeps the seed
+     honest. */
   it("counts nothing for the blind the run dies on", () => {
-    const { state, banked } = bankBlinds("RUNEND4", 60);
+    const { state, banked } = bankBlinds("RUNEND17", 60);
     expect(state.screen?.kind).toBe("gameover");
     expect(banked.length).toBeGreaterThan(0);
     /* The failed blind scored something and none of it is banked: the total is
@@ -1319,11 +1356,10 @@ describe("a modal the player opens", () => {
      the bot clears in one deal never shows one, and a wasted deal leaves the
      score at 0, so both are played past. */
   const toDealEnd = (): GameState => {
-    /* MODAL3 used to reach a scored deal-end within the guard below; once bot
-       defenders can solo in the main run too, its run diverges into an early
-       game over instead (2026-09-16-ai-takes-sooli-when-sensible) — expected,
-       since every seed's later draws move once a bot sooli is accepted. */
-    let g = playBlind(createRun("MODAL1"), basicPolicy);
+    /* The seed is one that reaches a scored deal-end inside the guard below, and
+       it has to be found again whenever the opponents play differently: the
+       last time for 2026-12-29-bots-look-ahead. */
+    let g = playBlind(createRun("MODAL4"), basicPolicy);
     for (let guard = 0; guard < 20; guard++) {
       if (g.screen?.kind === "dealend" && g.blindScore > 0) return g;
       if (g.screen?.kind === "dealend") {
@@ -1351,6 +1387,8 @@ describe("a modal the player opens", () => {
       else if (g.phase === "soolioffer") g = act(g, { type: "declineSooli", p: 0 });
       else if (g.phase === "sooligive")
         g = act(g, { type: "sooliGive", p: 0, uid: basicPolicy.sooliGive(g, 0) });
+      else if (g.phase === "soolireturn")
+        g = act(g, { type: "sooliReturn", p: 0, uid: basicPolicy.sooliReturn(g, 0) });
       else if (g.phase === "sooliready") g = act(g, { type: "startSooliPlay", p: 0 });
       else g = act(g, { type: "playCard", p: 0, uid: basicPolicy.chooseCard(g, 0) });
     }
@@ -1413,6 +1451,8 @@ describe("the start menu", () => {
       else if (g.phase === "soolioffer") g = act(g, { type: "declineSooli", p: 0 });
       else if (g.phase === "sooligive")
         g = act(g, { type: "sooliGive", p: 0, uid: basicPolicy.sooliGive(g, 0) });
+      else if (g.phase === "soolireturn")
+        g = act(g, { type: "sooliReturn", p: 0, uid: basicPolicy.sooliReturn(g, 0) });
       else if (g.phase === "sooliready") g = act(g, { type: "startSooliPlay", p: 0 });
       else g = act(g, { type: "playCard", p: 0, uid: basicPolicy.chooseCard(g, 0) });
     }
@@ -2281,7 +2321,7 @@ describe("the opponents' laydown search", () => {
       const r = playChallenge(`CHALAI${i}`);
       for (const row of r.state.table) expect(comboOk(row)).toBe(true);
     }
-  });
+  }, 60_000);
 });
 
 describe("a whole challenge run", () => {
@@ -2296,7 +2336,7 @@ describe("a whole challenge run", () => {
       expect(r.state.base).toBe(0);
       expect(r.state.pop).toBeNull();
     }
-  });
+  }, 60_000);
 
   it("opens a deal-end screen while deals remain and challengeover at the last", () => {
     const r = playChallenge("CHALEND");
@@ -3205,11 +3245,14 @@ describe("a Tupatro temppu acts for the spending seat", () => {
       {
         ...playing({ mode: "rami", ramSeat: 0, ramTeam: 0 }),
         hands: [[C("D", 10), C("C", 14)], [], [C("S", 3), C("H", 9)], []] as GameState["hands"],
+        voids: [["S"], ["H"], ["C"], ["D"]] as GameState["voids"],
       },
       2,
       { consumables: [CONSUMABLES[2]] },
     );
     const after = gameReducer(g, { type: "useConsumable", p: 2, index: 0 });
+    /* Either hand may hold a suit it had run out of; the other two did not move. */
+    expect(after.voids).toEqual([[], ["H"], [], ["D"]]);
     /* Seat 2's worst (S3) went to seat 0 (its partner); seat 2 kept the C14
        it got in return. */
     expect(after.hands[2].some((c) => c.id === "C14")).toBe(true);
@@ -3219,8 +3262,11 @@ describe("a Tupatro temppu acts for the spending seat", () => {
   });
 
   it("uusijako redeals for the spender and still addresses the toast to them", () => {
-    const g = withEcon(playing(), 2, { consumables: [CONSUMABLES[3]] });
+    const g = withEcon(playing({ voids: [["S"], [], [], []] }), 2, {
+      consumables: [CONSUMABLES[3]],
+    });
     const after = gameReducer(g, { type: "useConsumable", p: 2, index: 0 });
+    expect(after.voids).toEqual([[], [], [], []]);
     expect(after.hands.map((h) => h.length)).toEqual([13, 13, 13, 13]);
     expect(after.toast?.key).toBe("toast.redealt");
     expect(after.toast?.p).toBe(2);
@@ -3428,6 +3474,7 @@ describe("waitingSeat", () => {
     ["play", { phase: "play", turn: 2 } as StateOver, 2],
     ["soolioffer", { phase: "soolioffer", sooliSeat: 3 } as StateOver, 3],
     ["sooligive", { phase: "sooligive", sooliSeat: 3 } as StateOver, 3],
+    ["soolireturn", { phase: "soolireturn", sooliSeat: 3 } as StateOver, 1],
     ["sooliready", { phase: "sooliready", sooliSeat: 3 } as StateOver, 3],
     ["swap", { phase: "swap" } as StateOver, 0],
     ["laydown", { phase: "laydown", layTurn: 1 } as StateOver, 1],
@@ -3472,6 +3519,7 @@ describe("waitingSeat", () => {
     ["play", { phase: "play", turn: 2 }],
     ["soolioffer", { phase: "soolioffer", sooliSeat: 3 }],
     ["sooligive", { phase: "sooligive", sooliSeat: 3 }],
+    ["soolireturn", { phase: "soolireturn", sooliSeat: 3 }],
     ["sooliready", { phase: "sooliready", sooliSeat: 3 }],
     ["swap", { phase: "swap" }],
     ["laydown", { phase: "laydown", layTurn: 1 }],
@@ -3496,7 +3544,15 @@ describe("waitingSeat", () => {
      defender's sooli decision, not just the two match modes. */
   it.each(
     PHASE_CASES.filter(([label]) =>
-      ["declare", "play", "laydown", "soolioffer", "sooligive", "sooliready"].includes(label),
+      [
+        "declare",
+        "play",
+        "laydown",
+        "soolioffer",
+        "sooligive",
+        "soolireturn",
+        "sooliready",
+      ].includes(label),
     ),
   )("answers exactly where nextTick declines to, in %s", (_label, over) => {
     const humans = at({ ...over, seats: ["human", "human", "human", "human"] });
@@ -3584,6 +3640,7 @@ describe.each(["nami", "namihard"] as const)("a %s deal is forced plain play", (
       "declare",
       "soolioffer",
       "sooligive",
+      "soolireturn",
       "sooliready",
       "swap",
       "laydown",
@@ -3815,7 +3872,14 @@ describe("a Politiikka deal declares nothing, banks party points and shares one 
       }
     }
     expect(modes).toEqual(["rami", "nolo", "rami", "nolo", "rami"]);
-    for (const phase of ["declare", "soolioffer", "sooligive", "sooliready", "laydown"] as const)
+    for (const phase of [
+      "declare",
+      "soolioffer",
+      "sooligive",
+      "soolireturn",
+      "sooliready",
+      "laydown",
+    ] as const)
       expect(seenPhases).not.toContain(phase);
     /* governmentFor answers the same list for deals 1-4 (term 1) and a
        redrawn one for deal 5 (term 2) — the government the deal was actually

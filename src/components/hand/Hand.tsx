@@ -1,6 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { teamOf } from "../../game/constants";
-import { legalCards } from "../../game/rules";
+import { legalCards, sooliActor } from "../../game/rules";
 import { useDispatch, useGameState } from "../../hooks/useGame";
 import { useSpectating } from "../../hooks/useNet";
 import { useViewSeat } from "../../hooks/useSeat";
@@ -19,7 +19,7 @@ import type { Card } from "../../game/types";
    The laydown is the deliberate exception: the viewing seat's hand is empty
    for the whole of it — the cards a side won are in layHands, and LaydownPanel draws them — so
    there is nothing here to spread. */
-const SPREAD_PHASES = new Set(["declare", "soolioffer", "swap", "sooligive"]);
+const SPREAD_PHASES = new Set(["declare", "soolioffer", "swap", "sooligive", "soolireturn"]);
 
 export function Hand() {
   const g = useGameState();
@@ -94,6 +94,10 @@ export function Hand() {
          click is refused for any seat but the active soloist's own. */
       if (spectating || g.sooliSeat !== you || g.seats[you] !== "human") return;
       return dispatch({ type: "sooliGive", p: you, uid: c.uid });
+    }
+    if (g.phase === "soolireturn") {
+      if (spectating || sooliActor(g) !== you || g.seats[you] !== "human") return;
+      return dispatch({ type: "sooliReturn", p: you, uid: c.uid });
     }
     if (g.phase !== "play") return;
     dispatch({ type: "playCard", p: you, uid: c.uid });

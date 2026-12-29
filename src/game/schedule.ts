@@ -1,7 +1,7 @@
 import { partnerOf, teamOf } from "./constants";
 import { sofiaIn } from "./politics";
 import { rpsOver, rpsSeats } from "./rps";
-import { ownerSeat } from "./rules";
+import { ownerSeat, sooliActor } from "./rules";
 import type { Action } from "./actions";
 import type { GameState, Seat } from "./types";
 
@@ -33,16 +33,19 @@ export function nextTick(g: GameState): Tick | null {
 
     case "soolioffer":
     case "sooligive":
-    case "sooliready":
+    case "soolireturn":
+    case "sooliready": {
       /* Every mode that runs a declaration offers sooli to a bot defender
          now, the main run included — see
          2026-09-16-ai-takes-sooli-when-sensible. */
-      if (g.sooliSeat === null || g.seats[g.sooliSeat] !== "ai") return null;
+      const actor = sooliActor(g);
+      if (actor === null || g.seats[actor] !== "ai") return null;
       return {
-        key: `${g.phase}:${g.sooliSeat}`,
-        action: { type: "aiSooli", p: g.sooliSeat, phase: g.phase },
+        key: `${g.phase}:${actor}`,
+        action: { type: "aiSooli", p: actor, phase: g.phase },
         delay: 620,
       };
+    }
 
     case "play":
       if (g.seats[g.turn] === "human") return null;
@@ -174,8 +177,11 @@ export function waitingSeat(g: GameState): Seat | null {
 
     case "soolioffer":
     case "sooligive":
-    case "sooliready":
-      return g.sooliSeat === null ? null : human(g.sooliSeat);
+    case "soolireturn":
+    case "sooliready": {
+      const actor = sooliActor(g);
+      return actor === null ? null : human(actor);
+    }
 
     case "play":
       return human(g.turn);

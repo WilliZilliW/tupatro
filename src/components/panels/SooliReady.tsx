@@ -12,7 +12,7 @@ export function SooliReady() {
   const { t, seatName } = useI18n();
 
   const ex = g.sooliExchange;
-  if (!ex) return null;
+  if (!ex?.got) return null;
   const risk = sooliRisk(g, you);
 
   return (

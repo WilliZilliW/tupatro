@@ -36,6 +36,7 @@ import {
   SEATS,
   SM,
   TUPPI_TARGET,
+  partnerOf,
 } from "../game/constants";
 import { cardName, partyOf, rv } from "../game/cards";
 import { governmentFor, termOf } from "../game/puolue";
@@ -306,6 +307,7 @@ const PHASE_PANEL: Record<Phase, boolean> = {
   declare: true,
   soolioffer: true,
   sooligive: true,
+  soolireturn: true,
   sooliready: true,
   play: false,
   resolve: false,
@@ -1184,7 +1186,7 @@ describe.each(LOCALE_ORDER)("rendering (%s)", (locale) => {
      reducer silently refuses, which is the control that lies MoveButton
      exists to forbid. Reachable in ordinary play for one aiSooli delay per
      phase. The fixtures above are all `phase: "play"`, so nothing looked. */
-  it.each(["soolioffer", "sooligive", "sooliready"] as const)(
+  it.each(["soolioffer", "sooligive", "soolireturn", "sooliready"] as const)(
     "draws no sooli control in the main run while %s belongs to a bot",
     (phase) => {
       const botsTurn = loadedState({
@@ -1206,16 +1208,108 @@ describe.each(LOCALE_ORDER)("rendering (%s)", (locale) => {
         "btn.playSooli",
         "btn.passSooli",
         "sooliGive.title",
+        "sooliReturn.title",
         "sooliDone.title",
       ] as const)
         expect(container.textContent).not.toContain(translate(locale, key));
       /* The waiting line names the seat actually deciding, rather than the
          declare hint the dead gate let through. */
       expect(container.textContent).toContain(
-        translate(locale, "hint.sooliWait", { who: SEATS[1].name }),
+        phase === "soolireturn"
+          ? translate(locale, "hint.sooliReturnWait", { who: SEATS[3].name })
+          : translate(locale, "hint.sooliWait", { who: SEATS[1].name }),
       );
     },
   );
+
+  /* A bot can solo as the player's partner, and then the card that goes back
+     is the player's to choose — a click in their own hand, with the card
+     coming the other way never drawn. */
+  it("lets the player choose the card for a partner who plays alone", () => {
+    const g = loadedState({
+      phase: "soolireturn",
+      mode: "rami",
+      sooli: true,
+      ramSeat: 1,
+      ramTeam: 1,
+      sooliSeat: 2,
+      sooliExchange: { gave: card("D", 13), got: null },
+      seats: ["human", "ai", "ai", "ai"] as GameState["seats"],
+      hands: [
+        [card("S", 14), card("H", 12)],
+        [card("C", 4)],
+        [card("C", 5)],
+        [card("C", 6)],
+      ] as GameState["hands"],
+    });
+    const { container, dispatch } = renderWith(g, <App />, locale, 0);
+    const panel = container.querySelector("#declpanel")!;
+    check("sooli return", locale, panel.textContent ?? "");
+    expect(panel.textContent).toContain(translate(locale, "sooliReturn.title"));
+    expect(panel.querySelector(".card")).toBeNull();
+    expect(container.textContent).not.toContain(cardName(card("D", 13)));
+    expect(container.querySelector(".hint")?.textContent).toBe(
+      translate(locale, "hint.sooliReturn"),
+    );
+    fireEvent.click(container.querySelector(".hcard")!);
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({
+      type: "sooliReturn",
+      p: 0,
+      uid: g.hands[0][0].uid,
+    });
+    expect(container.querySelector(".handrow")!.classList).toContain("spread");
+  });
+
+  /* The two windows the choice does not belong to: the soloist's, and a shared
+     table's. The reducer would refuse both, which is the control that lies. */
+  it.each([
+    ["the soloist", 2 as const, undefined],
+    [
+      "a shared table",
+      0 as const,
+      stubNet({ role: "table", live: true, seat: null, status: "live" }),
+    ],
+  ])("does not let %s click the partner's choice", (_, seat, net) => {
+    const g = loadedState({
+      phase: "soolireturn",
+      mode: "rami",
+      sooli: true,
+      ramSeat: 1,
+      ramTeam: 1,
+      sooliSeat: 2,
+      sooliExchange: { gave: card("D", 13), got: null },
+      seats: ["human", "ai", "human", "ai"] as GameState["seats"],
+      hands: [
+        [card("S", 14), card("H", 12)],
+        [card("C", 4)],
+        [card("C", 5)],
+        [card("C", 6)],
+      ] as GameState["hands"],
+    });
+    const { container, dispatch } = renderWith(g, <Hand />, locale, seat, net);
+    const shown = container.querySelector(".hcard");
+    if (seat === 2) expect(shown).not.toBeNull();
+    if (shown) fireEvent.click(shown);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  /* The limit the panel tells the player is the one the bots declare by. */
+  it("calls a hand good for rami from the bots' own limit", () => {
+    const at = (rank: number) => {
+      const hand = [card("S", 14), card("S", 13), card("H", 14), card("H", rank)];
+      const g = loadedState({
+        phase: "declare",
+        boss: null,
+        hands: [hand, [], [], []] as GameState["hands"],
+      });
+      const { container, unmount } = renderWith(g, <Panels />, locale, 0);
+      const line = container.querySelector(".ln b")!.textContent;
+      unmount();
+      return line;
+    };
+    expect(at(11)).toBe(formatNumber(locale, 8.5) + translate(locale, "declare.powerGood"));
+    expect(at(10)).toBe(formatNumber(locale, 8) + translate(locale, "declare.powerWeak"));
+  });
 
   /* Hand.tsx carried the same dead gate, and the panel assertions above do not
      reach it: the hand is still drawn in sooligive (it is in SPREAD_PHASES), so
@@ -1607,13 +1701,18 @@ describe.each(LOCALE_ORDER)("rendering (%s)", (locale) => {
   });
 
   /* Every phase where the player acts says what is expected of them. */
-  it.each(["swap", "declare", "sooligive", "sooliready", "play", "laydown"] as Phase[])(
-    "tells the player what to do in the %s phase",
-    (phase) => {
-      const { container } = renderWith(loadedState({ phase, turn: 0 }), <Hand />, locale);
-      expect(container.querySelector(".hint")?.textContent ?? "").not.toBe("");
-    },
-  );
+  it.each([
+    "swap",
+    "declare",
+    "sooligive",
+    "soolireturn",
+    "sooliready",
+    "play",
+    "laydown",
+  ] as Phase[])("tells the player what to do in the %s phase", (phase) => {
+    const { container } = renderWith(loadedState({ phase, turn: 0 }), <Hand />, locale);
+    expect(container.querySelector(".hint")?.textContent ?? "").not.toBe("");
+  });
 
   /* Every boss draws its own name and note in the rail. A typo in a catalogue
      key leaks the key itself, and an English row built from a Finnish word
@@ -4751,14 +4850,26 @@ describe.each(LOCALE_ORDER)("match sooli decisions (%s)", (locale) => {
         p: actor,
         uid: give.hands[actor][0].uid,
       });
-      const ready = gameReducer(give, hand.dispatch.mock.calls[0][0]);
-      expect(ready.phase).toBe("sooliready");
-      expect(ready.sooliExchange).not.toBeNull();
+      const given = gameReducer(give, hand.dispatch.mock.calls[0][0]);
+      expect(given.phase).toBe("soolireturn");
       hand.unmount();
+
+      /* The first human, who passed, is the partner and picks the return. */
+      const mate = renderWith(given, <Hand />, locale, first);
+      fireEvent.click(mate.container.querySelectorAll(".hcard")[3]);
+      expect(mate.dispatch).toHaveBeenCalledExactlyOnceWith({
+        type: "sooliReturn",
+        p: first,
+        uid: given.hands[first][3].uid,
+      });
+      const ready = gameReducer(given, mate.dispatch.mock.calls[0][0]);
+      expect(ready.phase).toBe("sooliready");
+      expect(ready.sooliExchange?.got).toEqual(given.hands[first][3]);
+      mate.unmount();
 
       const exchanged = renderWith(ready, <Panels />, locale, actor);
       expect(exchanged.container.querySelectorAll(".sidedeck .card")).toHaveLength(2);
-      expect(exchanged.container.textContent).toContain(cardName(ready.sooliExchange!.got));
+      expect(exchanged.container.textContent).toContain(cardName(ready.sooliExchange!.got!));
       fireEvent.click(
         exchanged.getByRole("button", { name: translate(locale, "sooliDone.start") }),
       );
@@ -4776,16 +4887,39 @@ describe.each(LOCALE_ORDER)("match sooli decisions (%s)", (locale) => {
         (actor) => {
           const offer = firstOffer(actor);
           const give = gameReducer(offer, { type: "acceptSooli", p: actor });
-          const ready = gameReducer(give, {
+          const given = gameReducer(give, {
             type: "sooliGive",
             p: actor,
             uid: give.hands[actor][0].uid,
           });
-          expect([offer.phase, give.phase, ready.phase]).toEqual([
+          const mate = partnerOf(actor);
+          const ready = gameReducer(given, {
+            type: "sooliReturn",
+            p: mate,
+            uid: given.hands[mate][0].uid,
+          });
+          expect([offer.phase, give.phase, given.phase, ready.phase]).toEqual([
             "soolioffer",
             "sooligive",
+            "soolireturn",
             "sooliready",
           ]);
+          /* While the partner chooses, everybody else waits for them by name. */
+          for (const you of ([0, 1, 2, 3] as Seat[]).filter((p) => p !== mate)) {
+            const view = renderWith(
+              given,
+              <>
+                <Panels />
+                <Hint />
+              </>,
+              locale,
+              you,
+            );
+            expect(view.container.textContent).toBe(
+              translate(locale, "hint.sooliReturnWait", { who: SEATS[mate].name }),
+            );
+            view.unmount();
+          }
           for (const state of [offer, give, ready]) {
             const g = {
               ...state,
@@ -5435,7 +5569,7 @@ describe.each(LOCALE_ORDER)("the shared table (%s)", (locale) => {
       /* The offer is seat 0's own. A sooli phase with sooliSeat null is a state
          the reducer never builds, and Panels now correctly draws nothing for
          it — which would make the vacuity guard below vacuous. */
-      sooliSeat: 0,
+      sooliSeat: phase === "soolireturn" ? 2 : 0,
       sooliExchange: { gave: card("S", 13), got: card("D", 2) },
     });
     const table = renderWith(g, <Panels />, locale, 0, watching());
@@ -6115,7 +6249,8 @@ describe.each(LOCALE_ORDER)("the private view (%s)", (locale) => {
         phase,
         declSeq: [0, 1, 2, 3],
         declIdx: 0,
-        sooliSeat: 0,
+        /* The return is the partner's choice, so seat 0 holds it when 2 solos. */
+        sooliSeat: phase === "soolireturn" ? 2 : 0,
         sooliExchange: { gave: card("S", 13), got: card("D", 2) },
       });
       const priv = renderWith(g, <App />, locale, 0, inZone({ seat: 0 }));
