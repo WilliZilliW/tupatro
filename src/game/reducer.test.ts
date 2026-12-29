@@ -3410,6 +3410,42 @@ describe("a Tupatro temppu acts for the spending seat", () => {
     expect(after.toast?.p).toBe(2);
   });
 
+  /* A window lays its own player's hand out as it likes and tells nobody, so
+     two peers reach this action with the same cards in another order. Both
+     hands hold a tie on the rank that is traded, and each is turned round on
+     its own: a choice settled by the layout trades another card in one of
+     them. */
+  it.each<[Mode, string[], string[]]>([
+    ["rami", ["S3", "D3", "H9"], ["C14", "H14", "S5"]],
+    ["nolo", ["S13", "D13", "H9"], ["C2", "H2", "S5"]],
+  ])("vaihtokauppa trades the same cards however a hand is arranged, in %s", (mode, own, other) => {
+    const hand = (ids: string[]) => ids.map((id) => C(id[0] as Suit, Number(id.slice(1))));
+    const [mine, mate] = [hand(own), hand(other)];
+    const g = withEcon(
+      { ...playing({ mode }), hands: [mate, [], mine, []] as GameState["hands"] },
+      2,
+      { consumables: [CONSUMABLES[2]] },
+    );
+    const turned = (from: GameState, p: Seat) =>
+      gameReducer(from, {
+        type: "reorderHand",
+        p,
+        uids: from.hands[p].map((c) => c.uid).reverse(),
+      });
+    const traded = (from: GameState) => {
+      const after = gameReducer(from, { type: "useConsumable", p: 2, index: 0 });
+      const arrived = (p: Seat) =>
+        after.hands[p].filter((c) => !g.hands[p].some((x) => x.uid === c.uid)).map((c) => c.uid);
+      return { given: arrived(0), got: arrived(2) };
+    };
+    const first = traded(g);
+    expect(mine.slice(0, 2).map((c) => [c.uid])).toContainEqual(first.given);
+    expect(mate.slice(0, 2).map((c) => [c.uid])).toContainEqual(first.got);
+    expect(traded(turned(g, 2))).toEqual(first);
+    expect(traded(turned(g, 0))).toEqual(first);
+    expect(traded(turned(turned(g, 0), 2))).toEqual(first);
+  });
+
   it("uusijako redeals for the spender and still addresses the toast to them", () => {
     const g = withEcon(playing({ voids: [["S"], [], [], []] }), 2, {
       consumables: [CONSUMABLES[3]],

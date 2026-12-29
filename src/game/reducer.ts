@@ -77,7 +77,7 @@ import { finalScore, scoreTrick } from "./scoring";
 import { applySort, bySuitThenRank, createRun, sortHand } from "./state";
 import { cardSellValue, jokerSellValue, rollShopStock } from "./shop";
 import type { Action } from "./actions";
-import type { ChallengeId, GameState, Mode, Seat, Suit } from "./types";
+import type { Card, ChallengeId, GameState, Mode, Seat, Suit } from "./types";
 
 const ALL_SEATS: Seat[] = [0, 1, 2, 3];
 
@@ -1206,16 +1206,15 @@ function useConsumable(d: GameState, p: Seat, index: number, rng: Rng, mint: Min
       /* Either of the two may now hold a suit it had run out of. */
       d.voids[p] = [];
       d.voids[partnerOf(p)] = [];
-      const worst =
-        d.mode === "nolo"
-          ? mine
-              .slice()
-              .sort((a, b) => b.r - a.r)[0] /* in nolo the highest card is the worst one */
-          : mine.slice().sort((a, b) => a.r - b.r)[0];
-      const best =
-        d.mode === "nolo"
-          ? mate.slice().sort((a, b) => a.r - b.r)[0]
-          : mate.slice().sort((a, b) => b.r - a.r)[0];
+      /* A tie on the rank goes by uid, because each window lays a human's hand
+         out its own way and all of them have to trade the same card. */
+      const pickEnd = (hand: Card[], highest: boolean) =>
+        hand
+          .slice()
+          .sort((a, b) => (highest ? b.r - a.r : a.r - b.r) || (a.uid < b.uid ? -1 : 1))[0];
+      const nolo = d.mode === "nolo"; /* where the highest card is the worst one */
+      const worst = pickEnd(mine, nolo);
+      const best = pickEnd(mate, !nolo);
       mine.splice(
         mine.findIndex((x) => x.uid === worst.uid),
         1,
