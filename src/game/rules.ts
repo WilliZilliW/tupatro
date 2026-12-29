@@ -1,5 +1,5 @@
 import { isStone, matchesSuit, rv, sameFace } from "./cards";
-import { teamOf } from "./constants";
+import { partnerOf, teamOf } from "./constants";
 import { econOf } from "./economy";
 import { sofiaIn } from "./politics";
 import type { Card, GameState, Seat, Suit, TrickPlay } from "./types";
@@ -28,6 +28,22 @@ export function sooliCandidates(
   return defenders.sort(
     (a, b) => Number(g.seats[a] === "ai") - Number(g.seats[b] === "ai") || order(a) - order(b),
   );
+}
+
+/* Whose decision a sooli phase is waiting for: the soloist's, except while the
+   partner is choosing the card to give back. Null outside those phases. */
+export function sooliActor(g: Pick<GameState, "phase" | "sooliSeat">): Seat | null {
+  if (g.sooliSeat === null) return null;
+  switch (g.phase) {
+    case "soolioffer":
+    case "sooligive":
+    case "sooliready":
+      return g.sooliSeat;
+    case "soolireturn":
+      return partnerOf(g.sooliSeat);
+    default:
+      return null;
+  }
 }
 
 export function nextSeat(g: Pick<GameState, "sooli" | "sooliOrder">, p: Seat): Seat {

@@ -9,12 +9,14 @@ describe("ModeBox's soloist labels", () => {
     ([null, "race", "tuppi"] as const).flatMap((challenge) =>
       (["en", "fi"] as const).flatMap((locale) =>
         (["human", "ai"] as const).flatMap((kind) =>
-          (["soolioffer", "sooligive", "sooliready", "play"] as const).map((phase) => ({
-            challenge,
-            locale,
-            kind,
-            phase,
-          })),
+          (["soolioffer", "sooligive", "soolireturn", "sooliready", "play"] as const).map(
+            (phase) => ({
+              challenge,
+              locale,
+              kind,
+              phase,
+            }),
+          ),
         ),
       ),
     ),

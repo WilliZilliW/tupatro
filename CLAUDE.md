@@ -43,7 +43,7 @@ screens English output for.
 npm run dev        # Vite dev server with HMR on http://localhost:5173
 npm run build      # tsc -b && vite build -> dist/
 npm run preview    # serve the production build locally
-npm test           # vitest run — 2,925 permanent tests in the last reported run
+npm test           # vitest run — 3,346 permanent tests in the last reported run
 npm run test:watch # vitest in watch mode
 npm run typecheck  # tsc -b --noEmit
 npm run lint       # eslint
@@ -85,7 +85,7 @@ How that pipeline is built, staged and bounded: [.claude/workflows/README.md](.c
 ## Non-negotiable rules
 
 1. **The pure core stays pure.** `game/cards` `constants` `content` `economy` `rng` `rules`
-   `scoring` `ai` `shop` `schedule` `save` `types` `actions` take state as a parameter, never import
+   `scoring` `ai` `lookahead` `shop` `schedule` `save` `types` `actions` take state as a parameter, never import
    React, never touch the DOM, never import the reducer or a component, and never import
    `i18n`. That boundary is what lets the rule tests run in milliseconds without a browser,
    and `invariants.test.ts` enforces every clause of it.
@@ -221,7 +221,8 @@ against a repeat, and a test holds the line.
 | `game/politics.ts`              | Politiikka's own two arithmetics, half one: `politicsMode` (the rotation) and `sofiaIn` (the ♥Q's rule) | yes        |
 | `game/puolue.ts`                | Politiikka's own two arithmetics, half two: `termOf` `governmentFor` `puolueValue` `puolueTrick`        | yes        |
 | `game/politix.ts`               | Politix: `pxResolve` `pxWinner` `pxTakeCount` `pxSetup` `pxNextSeat`, and its AI `pxMove`               | yes        |
-| `game/ai.ts`                    | Opponent heuristics, sooli risk                                                                         | yes        |
+| `game/ai.ts`                    | What a bot declares and plays, sooli risk and exchange, the older play                                  | yes        |
+| `game/lookahead.ts`             | Tuppi's card choice: deal the unseen cards 200 ways, play each out                                      | yes        |
 | `game/shop.ts`                  | Shop stock rolling, sell values                                                                         | yes        |
 | `game/state.ts`                 | `createRun`, hand sorting                                                                               | yes        |
 | `game/actions.ts`               | The `Action` union                                                                                      | types only |
@@ -264,8 +265,8 @@ against a repeat, and a test holds the line.
 | `components/PlayingCard`        | One card, everywhere                                                                                    | markup     |
 | `src/test/*`                    | Render harness, card factories, the headless bot                                                        | tests      |
 
-`g.phase` is one of: `blindselect` `swap` `declare` `soolioffer` `sooligive` `sooliready` `play`
-`resolve` `trickend` `laydown` `handend` `shop` `rpsthrow` `rpsreveal`. **A new phase has four touch
+`g.phase` is one of: `blindselect` `swap` `declare` `soolioffer` `sooligive` `soolireturn`
+`sooliready` `play` `resolve` `trickend` `laydown` `handend` `shop` `rpsthrow` `rpsreveal`. **A new phase has four touch
 points**: `nextTick`, `Panels`, `Hint`, and `SPREAD_PHASES` in `Hand.tsx` — Rock-Paper-Scissors'
 own two are the one exception, since its `Hand.tsx` branch is keyed off `g.challenge === "rps"`
 rather than the phase, ahead of `SPREAD_PHASES` entirely — the mode's hand is twelve cards clicked
@@ -1097,12 +1098,12 @@ the README). It reuses `raceDeal`, `raceBase`, `raceScores`, `target`, the `race
   and stopping declarations at first rami remain separate gaps. Both-defender sooli is covered
   below for both match modes.
   **The reset raised `NET_VERSION` to 3; that version is historical now.** v2 peers still bank
-  cumulative points and would desync on the first reset. Current version **19** also requires the
+  cumulative points and would desync on the first reset. Current version **21** also requires the
   match-sooli rules (v4's), the room-first lobby roster (v5's), the `local` classification of
   `leaveChallenge` (v6's), bot sooli in the main run (v7's), the shared table's own `table`
   message (v8's), the fourth challenge id `"tupatro"` (v9's), Ikiliikkuja's own draw for the ♣K
   (v10's), the guest `resume`/`catchup` pair (v11's) and a second human playing
-  Rock-Paper-Scissors (v12's), rank breaking a same-throw Rock-Paper-Scissors round (v13's) and Politix's lobby seating, hash input and per-action comparison (v14's) and Politix's automatic draw at the start of every turn with `pxPass` in place of `pxDraw` (v15's) and Politix's player count (v16's) and Politix's turn continuing after a special-only play (v17's) and Politix's surplus return, turn continuing after a take and one kind of card per play (v18's) and Politix's table refilled at turn end (v19's); hello, invitation and room-version gates
+  Rock-Paper-Scissors (v12's), rank breaking a same-throw Rock-Paper-Scissors round (v13's) and Politix's lobby seating, hash input and per-action comparison (v14's) and Politix's automatic draw at the start of every turn with `pxPass` in place of `pxDraw` (v15's) and Politix's player count (v16's) and Politix's turn continuing after a special-only play (v17's) and Politix's surplus return, turn continuing after a take and one kind of card per play (v18's) and Politix's table refilled at turn end (v19's) and Politix ending on End turn (v20's) and bots that look ahead with the partner's own choice of sooli card (v21's); hello, invitation and room-version gates
   keep older builds out. A reducer rule change
   can require a network-version bump even with an unchanged wire shape.
 - **The board is a fifth key, `tupatro-tuppi-v1`**, and `readRaceScores`/`writeRaceScores` take the
@@ -1714,7 +1715,7 @@ or marking itself this game's own. Two phases, `pxturn` and `pxdiscard` (every t
 lobby since `2026-11-04-politix-multiplayer-lobby`** (reversing the single-player-only line of both
 earlier Politix specs): `LobbyId` gained `"politix"`, `playsChair` in `net/seating.ts` seats the first
 `pxPlayers` chairs (the lobby's own 2, 3 or 4 picker), `hashState` appends a Politix component only when `g.politix` is set, `hashAfter` makes the
-seven Politix and trick-end actions ask for a comparison, and `NET_VERSION` is 19 (v19 refills the table at turn end, not after a take). The game's `pxMove`
+seven Politix and trick-end actions ask for a comparison, and `NET_VERSION` is 21 (v19 refills the table at turn end, not after a take; v20 ends the game on End turn; v21 is the tuppi bots'). The game's `pxMove`
 AI plays an empty playing chair, only the viewing seat's hand is drawn, and a networked game files no
 board row. Every other mode's saves are untouched; no screen precedes its result, so `"politix"` is in
 `Dropped` and `rehydrate` refuses a payload naming it. Its board is the ninth a component reads
@@ -1752,13 +1753,18 @@ offers for nolo or the declaring pair.
   never win a trick and has no suit to guard, and a **wild** card guards every suit the hand
   holds when its own rank would guard one, since it follows every suit. Its discard is the
   highest sooli rank, ace low. Exchange and readiness run automatically; the declarer leads, the
-  soloist plays last and its partner sits out. The partner's return remains private and random.
-- **Match return draws use a UID-sorted copy of the partner's hand; the main run's stays
-  unsorted.** Local sorting/reordering is deliberately absent from the hash, so a match's
-  drawing by its displayed index would pick different cards on different peers from the same RNG
-  value — the main run has no such peer to diverge from, and its hand order is part of the saved
-  state, so canonicalizing it would move every replay for no reason. Canonicalize the match copy,
-  not the hand, and use `uid`, not face identity.
+  soloist plays last and its partner sits out.
+- **Both players choose the card they give, and the return is a phase of its own, `soolireturn`**
+  (`2026-12-29-bots-look-ahead`). The return used to be drawn from the partner's hand by the run's
+  `Rng`, and that draw is gone in every mode. The sources say only that a card is given and one is
+  received in its place; that both players choose is the owner's decision, not a citation.
+  `sooliActor(g)` in `rules.ts` is the one answer to whose decision a sooli phase waits for — the
+  soloist's, except the partner's in `soolireturn` — and `nextTick`, `waitingSeat` and the reducer
+  all read it. The card given waits in `sooliExchange.gave` with `got: null`, and **the partner's
+  window must not draw it**: blind means the partner chooses first. `chooseSooliReturn` gives the
+  lowest sooli rank and breaks a tie by hand order. That is safe because the reducer asks it for a
+  bot's seat alone, and no window can rearrange a bot's hand; asked of a human's, whose layout is
+  local to each window, it would desync.
 - **In a sooli only the soloist's pair banks, in every mode.** The race already restricted this to
   the soloist's pair (`dealScores`); the main run now reads the same way, in `tuppiInfo` and
   `resolveTrick`, once the run owner's pair can be the non-soloist side. `tuppiInfo`'s `sooliSeat`
@@ -1772,17 +1778,14 @@ offers for nolo or the declaring pair.
 
 Neither target nor scoring changed: Race stays cumulative to 12,000 with bust 0; Traditional
 stays reset-banked to 52 with raw sooli values 24 held / 24 to the declarers on a bust.
-[README balance](README.md#the-race) records the **final, post-canonical-return** measurement:
-2,400 matches / 34,972 deals, all completed, with independent banking totals checked after
-every deal. Policy A uses AI declaration/card play at the human seat but declines human sooli;
-it is not fully symmetric. Its Traditional median is 30 deals (mean 39.265, maximum 284), Race
-median eight (mean 8.0875). The baseline Traditional median 30.5 and older cumulative median
-eight are historical, not current. In Traditional A, 98/170 bot attempts busted: conservative
-does not mean optimal. Main-game `SEED0`…`SEED199` is **1,440 deals, mean 763.928472**, measured
-after `2026-09-16-ai-takes-sooli-when-sensible` let bot defenders solo in the main run; the
-1,634-deal aggregate at mean 659.235618 this line used to carry was never reproducible and is
-withdrawn. Intermediate noncanonical measurements must not replace the final table, and a figure
-here must agree with the README's — they disagreed for one commit, which is what withdrew it.
+[README balance](README.md#the-race) records the measurement of 29 December 2026:
+2,400 matches / 29,810 deals, all completed, with bots that look ahead. Policy A uses AI
+declaration/card play at the human seat but declines human sooli; it is not fully symmetric. Its
+Traditional median is 22 deals (mean 29.1475, maximum 159), Race median eight (mean 7.8775). The
+medians of 30 and 30.5 are the older bots', not current. In Traditional A, 53/138 bot attempts
+busted: conservative does not mean optimal. Main-game `SEED0`…`SEED199` is **1,519 deals, mean
+739.877551**. A figure here must agree with the README's — they disagreed for one commit, which is
+what withdrew an earlier one.
 
 `laydown.ts` is the rule and the reducer is its authority: the `layCards` case re-runs
 `validateLay` rather than trusting `LaydownPanel`, and `aiLaydown` runs `chooseLaydown`'s answer
@@ -1888,7 +1891,7 @@ Current measured figures are in the README. Update them when balance changes.
 
 ## Tests
 
-2,925 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
+3,346 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
 with the code they cover. Final both-defenders gates passed; browser probes covered both locales
 and match modes at 1280×500 and 390×844. The spec records the verification limits.
 
@@ -1903,6 +1906,7 @@ and match modes at 1280×500 and 390×844. The spec records the verification lim
 | `game/puolue.test.ts`        | The government draw, the five scoring cases, the termination proof |
 | `game/seats.test.ts`         | The pinned engine golden, and the same deal played from any seat   |
 | `game/state.test.ts`         | Hand layout order: the colours alternate, the engine's does not    |
+| `game/ai.test.ts`            | What a bot declares and plays, and that it neither peeks nor draws |
 | `game/rules.test.ts`         | Follow-suit, trick winner, stone and wild, deck, content purity    |
 | `game/scoring.test.ts`       | Trick types, the whole multiplier table, enhancements, bosses      |
 | `game/reducer.test.ts`       | Flow: declaration, sooli, cash-out, shop, tricks, a whole blind    |
@@ -1998,7 +2002,7 @@ hand is not needed (blind select, shop, rules, results).
 **An automatic choice is not a decision.** The sooli card exchange was implemented correctly per
 the rules, but the game picked the card for you and reported it in a toast that vanished — the
 player never saw it. If a rule gives the player a choice, make it a visible step (`sooligive` →
-`sooliready`).
+`soolireturn` → `sooliready`).
 
 **Do not optimise the renderer.** One context means every consumer re-renders on any state
 change. For 13 cards that is far below anything a player can perceive. Measure before adding
@@ -2009,10 +2013,29 @@ a width comparison gives false results in monospace. Stick to widely supported c
 suits, arrows, geometric shapes, letters and digits. Ten exotic glyphs (⌫ ✇ ☚ ✤ ⚑ ✎ ⚒ ☺ ♛ ♻) were
 replaced for this reason.
 
-**The AI is heuristics.** `chooseAI` branches on whether the side wants tricks (`rami`) or wants
-to dodge them (`nolo`/`sooli`). Leading a low card against a sooli is lethally strong, so there
-is a deliberate 0.35 randomness there — otherwise sooli would succeed 4% of the time. Do not
-"fix" it to be optimal.
+**A bot plays tuppi by looking ahead, and everything else by the older heuristics.** In rami and
+nolo `chooseAI` asks `lookahead(g, p)`: the unseen cards are dealt 200 ways, every deal is played
+out for every card on offer, and the best average in `dealPoints` wins. Five things hold it up:
+
+- **It must not peek.** `hands` of the other three are pooled and re-dealt before anything reads
+  them, inside the hand sizes and `g.voids` — the suits each seat has failed to follow, recorded in
+  `playCardInner`, reset by `startDeal`, and cleared where a temppu moves cards (`uusijako`,
+  `vaihtokauppa`). `ai.test.ts` re-deals the hidden cards and expects the same choice.
+- **It reads `g.rngState` and never advances it**, and its arithmetic is whole numbers, so every
+  peer reaches the same card. No time budget and no `Math.pow`: either would differ between
+  browsers. **A change to it is a `NET_VERSION` bump**, because every peer runs `chooseAI` for
+  itself on an `aiPlay`.
+- **It returns `null` for a position it cannot imagine** — a sooli, a stone or wild card in its own
+  hand, a trick led with a stone, a duplicate from the tuppipakka — and the older rules play that.
+- **Nami, Politiikka and the defenders of a sooli stay on the older rules on purpose.** The first
+  two had their targets measured on them. Leading a low card against a sooli is lethally strong, so
+  there is a deliberate 0.35 randomness there — otherwise sooli would succeed 4% of the time. Do
+  not "fix" it to be optimal.
+- **A change to it is measured, never argued.** Deal the same cards twice with the pairs swapped;
+  2,000 deals tell a third of a point apart. Several rules that read as obvious improvements,
+  forbidding an ace lead among them, measured as nothing or worse. The figures are in the README.
+
+It costs about a millisecond a card, which is why the seeded suites carry their own timeouts.
 
 **`src/index.css` is hand-formatted and excluded from Prettier.** It is one deliberately compact
 stylesheet, and it targets `#app` and `#declpanel` by id — those two ids are load-bearing.
@@ -2131,7 +2154,7 @@ terminal and nothing re-offers an invitation, so a drop there still ends the gam
 before this for the cases it still does not cover stands unchanged: the code where a latecomer can
 read it (`NetBanner` draws `net.room` as text while live) and an honest refusal on the window that
 arrives too late (`SessionStatus`'s `refused` member, `guestSession` mapping a `bye` **before**
-`welcomed()` to it and one after to `dropped`). The current version is **19** — see the two version
+`welcomed()` to it and one after to `dropped`). The current version is **21** — see the two version
 paragraphs above, and `docs/multiplayer.md`.
 
 **The lobby's Start stays enabled while a match is under way, and the new return button makes that

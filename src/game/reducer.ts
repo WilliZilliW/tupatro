@@ -1,6 +1,23 @@
 import { original, produce } from "immer";
-import { aiDeclare, chooseAI, chooseLaydown, chooseSooliGive, shouldSooli } from "./ai";
-import { cardName, isKingOfClubs, makeDeck, makeMint, mkCard, partyOf, type Mint } from "./cards";
+import {
+  aiDeclare,
+  chooseAI,
+  chooseLaydown,
+  chooseSooliGive,
+  chooseSooliReturn,
+  shouldSooli,
+} from "./ai";
+import {
+  cardName,
+  isKingOfClubs,
+  isStone,
+  makeDeck,
+  makeMint,
+  matchesSuit,
+  mkCard,
+  partyOf,
+  type Mint,
+} from "./cards";
 import {
   ANTES,
   BLIND_MULT,
@@ -49,6 +66,7 @@ import {
   ownerSeat,
   ownerTeam,
   scoresFor,
+  sooliActor,
   sooliCandidates,
   swapTargets,
   trickSize,
@@ -117,6 +135,7 @@ function startDeal(d: GameState, rng: Rng, mint: Mint, players?: number): void {
   d.ramSeat = null;
   d.ramTeam = null;
   d.shows = [null, null, null, null];
+  d.voids = [[], [], [], []];
   d.winSeat = null;
   d.pop = null;
   /* Rock-Paper-Scissors deals RPS_HAND cards to each of its two seats from
@@ -587,37 +606,35 @@ function declineSooli(d: GameState): void {
   beginPlay(d);
 }
 
-/* Both actors use the same private random return. The RNG cursor belongs to
-   the reducer, so replay and StrictMode repeat the identical exchange. */
-function giveSooliCard(d: GameState, p: Seat, uid: string, rng: Rng): void {
+/* The exchange: the soloist gives one card and the partner gives one back, and
+   each of them chooses the card they give. korttipeliopas.fi says only that a
+   card is given and a card is received in its place, without saying who picks
+   the second one; the game's owner settled it — both players choose. Blind
+   means that neither sees the other's card first, so the partner picks from
+   the hand they were dealt and the card given waits in sooliExchange. */
+function giveSooliCard(d: GameState, p: Seat, uid: string): void {
   const i = d.hands[p].findIndex((c) => c.uid === uid);
-  if (i < 0) return;
-  const mate = d.hands[partnerOf(p)];
-  if (!mate.length) return;
-  const give = d.hands[p][i];
-  /* Hand layout is local to each peer. Match draws need a UID-ordered copy,
-     including duplicate faces; retain the main game's seeded pick order. */
-  const pool =
-    d.challenge === "race" || d.challenge === "tuppi" || d.challenge === "tupatro"
-      ? mate.slice().sort((a, b) => (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0))
-      : mate;
-  const get = pick(rng, pool);
-  d.hands[p].splice(i, 1);
-  mate.splice(
-    mate.findIndex((c) => c.uid === get.uid),
-    1,
-  );
-  d.hands[p].push(get);
+  if (i < 0 || !d.hands[partnerOf(p)].length) return;
+  const [gave] = d.hands[p].splice(i, 1);
+  d.sooliExchange = { gave, got: null };
+  d.phase = "soolireturn";
+}
+
+function returnSooliCard(d: GameState, mate: Seat, uid: string): void {
+  const got = d.hands[mate].find((c) => c.uid === uid);
+  if (!got || !d.sooliExchange) return;
+  const p = partnerOf(mate);
+  d.hands[p].push(got);
   if (d.seats[p] === "human") applySort(d, p);
   else sortHand(d, p);
-  d.hands[partnerOf(p)] = []; /* the partner sits out */
+  d.hands[mate] = []; /* the partner sits out */
   /* The declarer leads. The fallback is only reached by a state no
      declaration produced: any seat of the other side will do. */
   const ram = d.ramSeat ?? (((p + 1) % 4) as Seat);
   d.sooliOrder = [ram, partnerOf(ram), p]; /* the sooli player last */
   d.leader = ram;
   d.turn = ram;
-  d.sooliExchange = { gave: give, got: get };
+  d.sooliExchange.got = got;
   d.phase = "sooliready";
 }
 
@@ -639,6 +656,11 @@ function playCardInner(d: GameState, p: Seat, uid: string, rng: Rng): void {
   const i = h.findIndex((c) => c.uid === uid);
   if (i < 0) return;
   const [card] = h.splice(i, 1);
+  /* Whoever does not follow has shown the suit is not there. A stone card may
+     be played with the suit in hand, so it shows nothing. */
+  const led = leadSuit(d);
+  if (led && !isStone(card) && !matchesSuit(card, led) && !d.voids[p].includes(led))
+    d.voids[p].push(led);
   d.trick.push({ p, card });
   if (d.challenge === "tupatro" && isKingOfClubs(card)) {
     for (let di = 0; di < TUPATRO_DRAW; di++) {
@@ -1156,6 +1178,9 @@ function useConsumable(d: GameState, p: Seat, index: number, rng: Rng, mint: Min
     const mine = d.hands[p];
     const mate = d.hands[partnerOf(p)];
     if (mine.length && mate.length) {
+      /* Either of the two may now hold a suit it had run out of. */
+      d.voids[p] = [];
+      d.voids[partnerOf(p)] = [];
       const worst =
         d.mode === "nolo"
           ? mine
@@ -1188,6 +1213,7 @@ function useConsumable(d: GameState, p: Seat, index: number, rng: Rng, mint: Min
   if (c.id === "uusijako") {
     const dealer = d.dealer;
     dealCards(d, rng, mint);
+    d.voids = [[], [], [], []];
     d.dealer = dealer;
     d.turn = d.leader;
     toast(d, { key: "toast.redealt", p });
@@ -1314,9 +1340,14 @@ function apply(d: GameState, action: Action, rng: Rng, mint: Mint): void {
       const p = action.p;
       if (d.seats[p] !== "human") return;
       if (d.phase !== "sooligive" || p !== d.sooliSeat) return;
-      giveSooliCard(d, p, action.uid, rng);
+      giveSooliCard(d, p, action.uid);
       return;
     }
+    case "sooliReturn":
+      if (d.seats[action.p] !== "human") return;
+      if (d.phase !== "soolireturn" || action.p !== sooliActor(d)) return;
+      returnSooliCard(d, action.p, action.uid);
+      return;
     case "startSooliPlay":
       if (d.seats[action.p] !== "human") return;
       if (d.phase !== "sooliready" || action.p !== d.sooliSeat) return;
@@ -1324,14 +1355,17 @@ function apply(d: GameState, action: Action, rng: Rng, mint: Mint): void {
       return;
     case "aiSooli": {
       const p = action.p;
-      if (d.seats[p] !== "ai" || p !== d.sooliSeat) return;
       if (d.phase !== action.phase) return;
+      if (d.seats[p] !== "ai" || p !== sooliActor(d)) return;
       if (d.phase === "soolioffer") {
         if (shouldSooli(d, p)) acceptSooli(d);
         else declineSooli(d);
       } else if (d.phase === "sooligive") {
         const card = chooseSooliGive(d, p);
-        if (card) giveSooliCard(d, p, card.uid, rng);
+        if (card) giveSooliCard(d, p, card.uid);
+      } else if (d.phase === "soolireturn") {
+        const card = chooseSooliReturn(d, p);
+        if (card) returnSooliCard(d, p, card.uid);
       } else if (d.phase === "sooliready") beginPlay(d);
       return;
     }

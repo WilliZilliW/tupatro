@@ -24,7 +24,7 @@ import type { GameState, Seat } from "./types";
    fifty-seed aggregate. Four blinds, because a whole ten-ante run is slow and
    four already walks the deal, the cash-out, the shop and the blind roll. */
 
-const NAMED = ["SEATGOLD1", "SEATGOLD2", "SEATGOLD3"] as const;
+const NAMED = ["SEATGOLD1", "SEATGOLD5", "SEATGOLD6"] as const;
 
 type Golden = {
   deals: number[];
@@ -41,12 +41,12 @@ type Golden = {
 
 const GOLDEN: Record<(typeof NAMED)[number], Golden> = {
   SEATGOLD1: {
-    deals: [0, 1176, 0, 0, 4220, 0, 0, 0],
+    deals: [0, 0, 1128, 0, 586, 1438, 0, 0, 0],
     outcome: "gameover",
-    money: 22,
+    money: 21,
     ante: 1,
     blindIdx: 2,
-    runScore: 5396,
+    runScore: 3152,
     hands: [
       ["S5", "S2", "H9", "H8", "H6", "C13", "C12", "C8", "C4", "D10", "D7", "D3", "D2"],
       ["S12", "S11", "S6", "S4", "H12", "H2", "D14", "D9", "D6", "D4", "C14", "C11", "C10"],
@@ -54,32 +54,32 @@ const GOLDEN: Record<(typeof NAMED)[number], Golden> = {
       ["S10", "S9", "S7", "H14", "H13", "H7", "H5", "H4", "D11", "D5", "C7", "C5", "C2"],
     ],
   },
-  SEATGOLD2: {
-    deals: [0, 0, 0],
+  SEATGOLD5: {
+    deals: [5665, 613, 2748, 0, 0, 0],
     outcome: "gameover",
-    money: 6,
+    money: 30,
     ante: 1,
-    blindIdx: 0,
-    runScore: 0,
+    blindIdx: 2,
+    runScore: 9026,
     hands: [
-      ["S13", "S12", "S5", "H13", "H4", "H2", "C11", "C8", "C7", "D11", "D10", "D9", "D6"],
-      ["S10", "S9", "S8", "H14", "H12", "H5", "D14", "D8", "D5", "D2", "C14", "C10", "C5"],
-      ["S14", "S11", "S7", "H9", "H7", "H3", "D13", "D12", "D7", "D4", "C13", "C6", "C3"],
-      ["S6", "S4", "S3", "S2", "H11", "H10", "H8", "H6", "D3", "C12", "C9", "C4", "C2"],
+      ["S13", "S12", "S9", "S7", "S4", "S2", "H14", "H9", "H3", "C7", "C5", "D14", "D8"],
+      ["S11", "S10", "S6", "H11", "H7", "H6", "H2", "D7", "D4", "C11", "C10", "C6", "C4"],
+      ["S14", "S5", "H13", "H8", "D13", "D11", "D9", "D6", "D5", "D3", "D2", "C9", "C2"],
+      ["S8", "S3", "H12", "H10", "H5", "H4", "D12", "D10", "C14", "C13", "C12", "C8", "C3"],
     ],
   },
-  SEATGOLD3: {
-    deals: [689, 0, 0, 671],
-    outcome: "gameover",
-    money: 14,
-    ante: 1,
-    blindIdx: 1,
-    runScore: 689,
+  SEATGOLD6: {
+    deals: [0, 1280, 5229, 0, 1272, 0, 3548],
+    outcome: "limit",
+    money: 57,
+    ante: 2,
+    blindIdx: 0,
+    runScore: 11329,
     hands: [
-      ["S13", "S12", "S11", "S10", "H12", "H10", "H6", "C12", "C10", "D14", "D12", "D5", "D2"],
-      ["S7", "S6", "S5", "H9", "H5", "H2", "D7", "D4", "D3", "C14", "C9", "C3", "C2"],
-      ["S8", "S4", "S3", "S2", "H4", "D13", "D11", "D8", "C13", "C11", "C8", "C6", "C5"],
-      ["S14", "S9", "H14", "H13", "H11", "H8", "H7", "H3", "D10", "D9", "D6", "C7", "C4"],
+      ["S9", "S7", "S4", "H9", "H6", "H2", "C12", "C8", "C3", "D13", "D8", "D6", "D5"],
+      ["S14", "S8", "S5", "H13", "H7", "H4", "D12", "D9", "D4", "C13", "C6", "C5", "C4"],
+      ["S13", "S12", "S11", "S3", "S2", "H10", "H5", "D7", "D3", "D2", "C14", "C11", "C9"],
+      ["S10", "S6", "H14", "H12", "H11", "H8", "H3", "D14", "D11", "D10", "C10", "C7", "C2"],
     ],
   },
 };
@@ -109,7 +109,21 @@ const GOLDEN: Record<(typeof NAMED)[number], Golden> = {
    simply unreachable here before. `basicPolicy` always declines for the
    human, so every accepted offer in this aggregate is a bot's; the three
    named seeds above happen not to hit one and so kept their literals. */
-const AGGREGATE = { sum: 257032, victory: 0, gameover: 39, limit: 11 };
+/* Re-recorded once more for 2026-12-29-bots-look-ahead, and the named seeds
+   with it: every opponent chooses its cards by sampling now, and declares by
+   another rule. SEATGOLD2 and SEATGOLD3 came to score nothing in any deal,
+   which pins very little, so two seeds that do score took their place. */
+/* In blocks of ten, and that is about the clock rather than the figure: a bot
+   that samples makes the fifty one long synchronous test, and Vitest gives up
+   on a worker that has not answered for a minute whatever the test's own
+   timeout says. The five sums add up to 294936. */
+const AGGREGATE = [
+  { from: 0, want: { sum: 53665, victory: 0, gameover: 8, limit: 2 } },
+  { from: 10, want: { sum: 51568, victory: 0, gameover: 9, limit: 1 } },
+  { from: 20, want: { sum: 67860, victory: 0, gameover: 9, limit: 1 } },
+  { from: 30, want: { sum: 63726, victory: 0, gameover: 6, limit: 4 } },
+  { from: 40, want: { sum: 58117, victory: 0, gameover: 8, limit: 2 } },
+];
 
 describe("the engine's output is what it was", () => {
   it.each(NAMED)("plays %s exactly as the pre-change build did", (seed) => {
@@ -126,15 +140,19 @@ describe("the engine's output is what it was", () => {
     expect(dealt.hands.map((h) => h.map((c) => c.id))).toEqual(want.hands);
   });
 
-  it("scores and ends fifty seeds exactly as the pre-change build did", () => {
-    const agg = { sum: 0, victory: 0, gameover: 0, limit: 0 };
-    for (let i = 0; i < 50; i++) {
-      const r = playRun(`SEAT${i}`, basicPolicy, 4);
-      for (const d of r.deals) agg.sum += d;
-      agg[r.outcome]++;
-    }
-    expect(agg).toEqual(AGGREGATE);
-  });
+  it.each(AGGREGATE)(
+    "scores and ends ten seeds from SEAT$from exactly as the pre-change build did",
+    ({ from, want }) => {
+      const agg = { sum: 0, victory: 0, gameover: 0, limit: 0 };
+      for (let i = from; i < from + 10; i++) {
+        const r = playRun(`SEAT${i}`, basicPolicy, 4);
+        for (const d of r.deals) agg.sum += d;
+        agg[r.outcome]++;
+      }
+      expect(agg).toEqual(want);
+    },
+    60_000,
+  );
 });
 
 /* ==================== a whole blind from another chair ====================
@@ -214,6 +232,7 @@ const mirroring: Policy = {
   chooseCard: (g, p) => chooseAI(g, p, makeRng(0)).uid,
   playSooli: () => false,
   sooliGive: (g, p) => g.hands[p][0].uid,
+  sooliReturn: (g, p) => g.hands[p][0].uid,
   swap: () => null,
   laydown: (g, p) => chooseLaydown(g, teamOf(p)),
   useTrick: () => null,

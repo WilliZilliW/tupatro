@@ -4,7 +4,7 @@ import { guestSession, hostSession, type GuestSession, type HostSession } from "
 import { basicPolicy } from "../test/bot";
 import { makeDeck, makeMint } from "../game/cards";
 import { gameReducer } from "../game/reducer";
-import { makeRng } from "../game/rng";
+import { sooliActor } from "../game/rules";
 import { nextTick } from "../game/schedule";
 import { pxMove } from "../game/politix";
 import { createRun } from "../game/state";
@@ -118,8 +118,9 @@ function waiting(g: GameState): Seat | null {
       return g.declIdx < 4 ? human(g.declSeq[g.declIdx]) : null;
     case "soolioffer":
     case "sooligive":
+    case "soolireturn":
     case "sooliready":
-      return human(g.sooliSeat);
+      return human(sooliActor(g));
     case "play":
       return human(g.turn);
     default:
@@ -137,6 +138,8 @@ function move(g: GameState, p: Seat): Action {
       return { type: "declineSooli", p };
     case "sooligive":
       return { type: "sooliGive", p, uid: basicPolicy.sooliGive(g, p) };
+    case "soolireturn":
+      return { type: "sooliReturn", p, uid: basicPolicy.sooliReturn(g, p) };
     case "sooliready":
       return { type: "startSooliPlay", p };
     case "play":
@@ -169,12 +172,11 @@ describe("two peers over the relay", () => {
 
     playBlind(w);
 
-    /* `cashout`, not `dealend`: the blind's target is met on the first deal
-       for this seed. Which of the two opens is the policy bot's business — it
-       picks by position in the hand it is handed, and the hand layout order
-       moved — and what this test is about is that both peers opened the same
-       one from the same numbered stream. */
-    expect(w.state.host.screen?.kind).toBe("cashout");
+    /* Either screen a deal can end on. Which of the two is the bots' business,
+       and it moves whenever they play differently; what this test is about is
+       that both peers opened the same one from the same numbered stream. */
+    expect(["cashout", "dealend"]).toContain(w.state.host.screen?.kind);
+    expect(w.state.guest.screen?.kind).toBe(w.state.host.screen?.kind);
     expect(hashState(w.state.guest)).toBe(hashState(w.state.host));
     expect(dehydrate(w.state.guest)).toEqual(dehydrate(w.state.host));
     expect(w.status.host.filter((s) => s.startsWith("desync"))).toEqual([]);
@@ -254,9 +256,11 @@ describe("a match over the relay", () => {
         dealer: 3,
         rngState: 1,
       };
-    const rng = makeRng(w.state.host.rngState);
-    const index = Math.floor(rng.next() * mate.length);
-    const expectedUid = mate.map((c) => c.uid).sort()[index];
+    const rngState = w.state.host.rngState;
+    /* The guest is the soloist's partner and picks the card itself, out of a
+       hand laid out differently on its own screen: identity is the uid. */
+    const index = 5;
+    const expectedUid = mate[index].uid;
     const before = hashState(w.state.host);
     const sent = w.sent.toHost;
     const action: Action =
@@ -279,14 +283,17 @@ describe("a match over the relay", () => {
     w.guest.intent({ type: "declineSooli", p: 1 });
     expect(w.state.host.sooliSeat).toBe(3);
     expect(w.state.guest.sooliSeat).toBe(3);
-    for (const phase of ["soolioffer", "sooligive", "sooliready"] as const) {
+    for (const phase of ["soolioffer", "sooligive", "soolireturn", "sooliready"] as const) {
       expect(w.state.host.phase).toBe(phase);
       expect(w.state.guest.phase).toBe(phase);
       const hostHand = w.state.host.hands[1];
       const guestHand = w.state.guest.hands[1];
       const hostOrder = hostHand.map((c) => c.uid);
       const guestOrder = guestHand.map((c) => c.uid);
-      if (kind === "ai") {
+      if (phase === "soolireturn") {
+        expect(nextTick(w.state.host)).toBeNull();
+        w.guest.intent({ type: "sooliReturn", p: 1, uid: expectedUid });
+      } else if (kind === "ai") {
         const tick = nextTick(w.state.host);
         expect(tick?.action).toEqual({ type: "aiSooli", p: 3, phase });
         w.guest.intent(tick!.action);
@@ -302,13 +309,12 @@ describe("a match over the relay", () => {
       }
       expect(hostHand.map((c) => c.uid)).toEqual(hostOrder);
       expect(guestHand.map((c) => c.uid)).toEqual(guestOrder);
-      if (phase !== "soolioffer") {
-        expect(w.state.guest.sooliExchange?.got.uid).toBe(w.state.host.sooliExchange?.got.uid);
-        expect(w.state.host.sooliExchange?.got.uid).toBe(expectedUid);
-        expect(w.state.guest.sooliExchange?.got.uid).toBe(expectedUid);
-        expect(w.state.host.rngState).toBe(rng.state);
-        expect(w.state.guest.rngState).toBe(rng.state);
+      if (phase === "soolireturn" || phase === "sooliready") {
+        expect(w.state.host.sooliExchange?.got?.uid).toBe(expectedUid);
+        expect(w.state.guest.sooliExchange?.got?.uid).toBe(expectedUid);
       }
+      expect(w.state.host.rngState).toBe(rngState);
+      expect(w.state.guest.rngState).toBe(rngState);
       expect(hashState(w.state.guest)).toBe(hashState(w.state.host));
     }
     expect(w.state.host.phase).toBe("play");
@@ -328,6 +334,54 @@ describe("a match over the relay", () => {
     expect(w.state.guest.raceScores).toEqual(w.state.host.raceScores);
     expect(w.status.host.filter((s) => s.startsWith("desync"))).toEqual([]);
     expect(w.status.guest.filter((s) => s.startsWith("desync"))).toEqual([]);
+  });
+
+  it.each(["race", "tuppi"] as const)("carries a bot partner's card to both peers in %s", (id) => {
+    const w = wire();
+    w.host.intent({
+      type: "startChallenge",
+      id,
+      seed: "WIRESOOLI",
+      seats: ["human", "human", "ai", "ai"],
+    });
+    const deck = makeDeck(makeMint(0));
+    const low = (c: (typeof deck)[number]) =>
+      c.r === 14 || c.r === 2 || c.r === 4 || (c.s === "S" && c.r === 5);
+    const solo = deck.filter(low);
+    const rest = deck.filter((c) => !low(c));
+    const hands: GameState["hands"] = [rest.slice(0, 13), solo, rest.slice(13, 26), rest.slice(26)];
+    w.state.host = { ...w.state.host, hands };
+    w.state.guest = { ...w.state.guest, hands };
+    for (let i = 0; i < 8 && w.state.host.phase === "declare"; i++) {
+      tickAll(w);
+      if (w.state.host.phase !== "declare") break;
+      const p = waiting(w.state.host)!;
+      (p === GUEST_SEAT ? w.guest : w.host).intent({
+        type: "declare",
+        p,
+        decl: p === 0 ? "rami" : "nolo",
+      });
+    }
+    expect(w.state.host.sooliSeat).toBe(GUEST_SEAT);
+    w.guest.intent({ type: "acceptSooli", p: GUEST_SEAT });
+    const gave = solo.find((c) => c.r === 5)!.uid;
+    w.guest.intent({ type: "sooliGive", p: GUEST_SEAT, uid: gave });
+
+    /* The guest's own clock may not answer for the bot; the host's does. */
+    const auto = nextTick(w.state.guest);
+    expect(auto?.action).toEqual({ type: "aiSooli", p: 3, phase: "soolireturn" });
+    const before = w.state.guest;
+    w.guest.intent(auto!.action);
+    expect(w.state.guest).toBe(before);
+    w.host.intent(auto!.action);
+
+    expect(w.state.host.phase).toBe("sooliready");
+    const got = w.state.guest.sooliExchange?.got;
+    expect(hands[3].map((c) => c.uid)).toContain(got?.uid);
+    expect(got?.r).toBe(Math.min(...hands[3].map((c) => c.r)));
+    expect(w.state.guest.hands[GUEST_SEAT].map((c) => c.uid)).toContain(got?.uid);
+    expect(w.state.guest).toEqual(w.state.host);
+    expect(hashState(w.state.guest)).toBe(hashState(w.state.host));
   });
 
   it.each(
@@ -371,10 +425,15 @@ describe("a match over the relay", () => {
     w.guest.intent({ type: "acceptSooli", p: 1 });
     expect(w.state.host).toBe(beforeStale);
 
-    for (const phase of ["soolioffer", "sooligive", "sooliready"] as const) {
+    for (const phase of ["soolioffer", "sooligive", "soolireturn", "sooliready"] as const) {
       expect(w.state.host.phase).toBe(phase);
       const auto = nextTick(w.state.host);
-      if (kind === "ai") {
+      if (phase === "soolireturn") {
+        expect(auto).toBeNull();
+        const uid = basicPolicy.sooliReturn(w.state.host, 1);
+        w.guest.intent({ type: "sooliReturn", p: 1, uid });
+        expect(w.state.host.sooliExchange?.got?.uid).toBe(uid);
+      } else if (kind === "ai") {
         expect(auto?.action).toEqual({ type: "aiSooli", p: 3, phase });
         const sent = w.sent.toHost;
         const guestBefore = w.state.guest;
@@ -624,7 +683,7 @@ describe("the host", () => {
       const w = wire();
       w.host.join("old", 3);
       w.host.receive("old", encodeMsg({ t: "hello", v: 3, as: "player" }));
-      expect(NET_VERSION).toBe(20);
+      expect(NET_VERSION).toBe(21);
       expect(w.status.host.some((s) => s.startsWith("version"))).toBe(true);
       expect(w.host.seatOf("old")).toBeUndefined();
       expect(w.guests.some(([peer]) => peer === "old")).toBe(false);

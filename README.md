@@ -184,7 +184,7 @@ Three things are worth knowing before you host.
 npm install
 npm run dev        # Vite dev server with HMR
 npm run build      # tsc -b && vite build -> dist/
-npm test           # vitest run — 2,925 permanent tests in the last reported run
+npm test           # vitest run — 3,346 permanent tests in the last reported run
 npm run test:watch
 npm run typecheck
 npm run lint
@@ -196,14 +196,14 @@ The rules are a pure, framework-free core; React only draws them. State lives in
 described as data by `nextTick`, which is what lets the whole game be played headlessly in
 tests.
 
-| Layer                               | Modules                                                           |
-| ----------------------------------- | ----------------------------------------------------------------- |
-| Text                                | `i18n/fi` `i18n/en` `i18n/index`                                  |
-| Pure core (no DOM, state passed in) | `constants` `cards` `content` `rng` `rules` `scoring` `ai` `shop` |
-| Store                               | `state` `actions` `reducer`                                       |
-| Clock                               | `schedule` `hooks/useGameLoop`                                    |
-| Headless play                       | `drive` (+ `test/bot`)                                            |
-| View                                | `components/*`                                                    |
+| Layer                               | Modules                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| Text                                | `i18n/fi` `i18n/en` `i18n/index`                                              |
+| Pure core (no DOM, state passed in) | `constants` `cards` `content` `rng` `rules` `scoring` `ai` `lookahead` `shop` |
+| Store                               | `state` `actions` `reducer`                                                   |
+| Clock                               | `schedule` `hooks/useGameLoop`                                                |
+| Headless play                       | `drive` (+ `test/bot`)                                                        |
+| View                                | `components/*`                                                                |
 
 ## Tests
 
@@ -211,7 +211,7 @@ tests.
 npm test
 ```
 
-2,925 permanent tests passed in the last reported run, along with lint, typecheck, formatting
+3,346 permanent tests passed in the last reported run, along with lint, typecheck, formatting
 and build. Both-defender sooli UI passed browser checks in both locales at 1280×500 and
 390×844. Tests use Vitest and are co-located with the code they cover. The rule tests
 import the real modules and call them with a plain state object — the core is pure, so no browser
@@ -241,8 +241,8 @@ Rules verified against the [Oulun seniorit club's own rule sheet](https://bin.yh
 - **Ryöstö** (the raid): if the declaring pair falls short of seven, the defenders score
   double
 - **Sooli** (the solo): a defender may play alone. The soloist _chooses_ one card to pass to
-  their partner and gets one back blind; the ace becomes the **lowest** card and the soloist
-  always plays last. A trickless sooli scores 24 points; a single trick gives 24 to the
+  their partner and the partner _chooses_ one to give back, neither seeing the other's card first;
+  the ace becomes the **lowest** card and the soloist always plays last. A trickless sooli scores 24 points; a single trick gives 24 to the
   declarers instead
 - **Only one pair can hold match points.** If that pair loses a deal, both totals return to
   0–0. Neither pair banks points for that deal; the next deal starts a new rise.
@@ -261,11 +261,18 @@ presented as a traditional rule. Nolo and the declaring pair receive no offer.
 
 A bot accepts only from its own hand: at most one card ranked 10–K, and at least one A, 2 or 3
 in every suit it holds. Acceptance uses no randomness or other hands. It gives away its highest
-sooli-ranked card (ace low); its partner's return remains private and random. This is a
-conservative heuristic, not optimal play — most accepted bot soolis still bust in the Traditional
-measurement below (98 of 170), and half of them do in the main run's own sample (7 of 14). Only
-the active human gets decision controls; other seats see who is deciding, not the exchanged
+sooli-ranked card (ace low). This is a conservative heuristic, not optimal play: in the Traditional
+measurement below 85 of 138 accepted bot soolis hold, and in the main run's own sample 11 of 18.
+Only the active human gets decision controls; other seats see who is deciding, not the exchanged
 cards. The mode box names the actual soloist.
+
+**Both players choose the card they give in the exchange.** The card that came back used to be
+drawn at random from the partner's hand, which is how a soloist ended up with a king. The club
+sheet says that the soloist gives their partner one card and gets one from the partner in its
+place, and that cards may not be shown; korttipeliopas.fi says the same, and **neither says who
+picks the second card**. That both do is this game's own reading, settled by its owner. A bot
+partner gives its lowest sooli-ranked card, the ace first; a human partner is asked. The partner
+picks before learning what it was given.
 
 **The main roguelike run now offers sooli the same way.** Every defender of a declared rami gets
 the house-priority turn described above, bots included, and a bot that holds a hand its
@@ -276,6 +283,38 @@ whichever pair is soloing — a bot's sooli can therefore zero the run owner's d
 [Balance](#balance) section for the measured cost. That rule change took the network version to
 **7**, and the shared table's own message took it to **8** straight after; older tabs — v7 and
 anything before it — are rejected, so everyone should refresh before connecting.
+
+### How the bots play tuppi
+
+A bot chooses a card by **playing the deal out**: it deals the cards nobody has seen in 200 random
+ways, plays every one of them to the end for each card it could play now, and takes the card that
+came out best on average, counted in tuppi's own points. This is perfect-information Monte Carlo
+sampling, the standard method for bridge and skat programs. The code is `game/lookahead.ts`.
+
+- **It knows what a player who counts cards knows.** The other three hands go into one pool and are
+  dealt again before anything is looked at. What it keeps is public: how many cards each seat
+  holds, and which suits a seat has already failed to follow.
+- **It costs the run no randomness.** The generator is read and never advanced, so every peer in a
+  networked match reaches the same card, and a seed still replays.
+- **Rami is declared from 8.5 points of court cards** (ace 3, king 2, queen 1, jack ½). A short suit
+  used to count as well; it wins nothing in a game with no trump.
+- **The soloist** ducks with the biggest card that ducks and throws away high cards that have no
+  small one to hide behind. It does not count cards, because its partner's hand has left the table
+  unseen.
+- **What still plays as before:** the two defenders against a sooli, who are deliberately
+  imperfect, the opponents in Nami and Politiikka, whose targets were measured on the older play,
+  and the opponents in Politix, Rock-Paper-Scissors and the laydown.
+
+Where it comes from: Long, Sturtevant, Buro and Furtak,
+[Understanding the Success of Perfect Information Monte Carlo Sampling in Game Tree Search](https://cdn.aaai.org/ojs/7562/7562-13-11092-1-2-20201228.pdf)
+(AAAI 2010), and Edelkamp's work on skat and its null games
+([2021](https://arxiv.org/abs/2104.05423), [2025](https://arxiv.org/abs/2512.15435)) for keeping
+track of empty suits. The advice written for people —
+[Pagat on Minnesota whist](https://www.pagat.com/whist/minwhist.html), a close relative
+with a published strategy, and [kasinokorttipeli.fi](https://kasinokorttipeli.fi/tuppi/) —
+is what the plays were compared against: lead low from the long suit in rami, keep the ace as the
+way back in, and in nolo be rid of the high cards when somebody else is already taking the trick.
+See [Balance](#how-much-better-the-bots-play) for what it is worth.
 
 ## What comes from Balatro
 
@@ -927,7 +966,7 @@ so no snapshot is written and `rehydrate` refuses a payload naming the mode. It 
 (`2026-11-04-politix-multiplayer-lobby`): the host picks 2, 3 or 4 players and seats them in chairs 0 to 1, 0 to 2 or 0 to 3 on the
 room route or the code swap, the game's own `pxMove` AI plays any playing chair nobody takes, each
 player sees only their own hand, and a shared display shows the public board. A networked game files
-no board row. `NET_VERSION` is 19 (v14 seated the mode; v15 added the automatic draw and `pxPass`; v16 added the player count; v17 keeps the turn after a special-only play; v18 spends only the cards a take needs, keeps the turn after a take and refuses a play mixing politicking cards with specials; v19 refills the table at the end of the turn rather than after a take); every other mode's saves and boards are byte-identical.
+no board row. `NET_VERSION` is 21 (v14 seated the mode; v15 added the automatic draw and `pxPass`; v16 added the player count; v17 keeps the turn after a special-only play; v18 spends only the cards a take needs, keeps the turn after a take and refuses a play mixing politicking cards with specials; v19 refills the table at the end of the turn rather than after a take; v20 ends the game on End turn; v21 is not Politix's, see [How the bots play tuppi](#how-the-bots-play-tuppi)); every other mode's saves and boards are byte-identical.
 The 200-game sweep below stays an all-AI measurement. Its board is `tupatro-politix-v1` at version 3 (turns under the automatic draw are not comparable with the old ones) — a result (won, drawn, lost) and
 your party's turns, fewest first; rows from the two-party game are discarded by the version gate —
 and the single-player screen reads it. See
@@ -1017,63 +1056,82 @@ Throwing every save in flight away for that would have been the worse of the two
 
 Measured, not guessed. Simulation runs the real game headlessly — see `src/test/bot.ts` — and the
 figures below were re-measured over **600 seeded runs** (`SEED0`…`SEED599`) of `basicPolicy`, a bot
-that plays mediocre tuppi and buys nothing at all: **1,999 blinds**. The whole section was
-re-measured when Trick Ban (`temppukielto`) joined the harsh pool, because adding a row to a content
-table changes what every seed draws — the earlier sample described a build that no longer exists.
+that plays mediocre tuppi and buys nothing at all: **1,900 blinds**. The main run, the laydown, the
+race and Traditional Tuppi were re-measured on 29 December 2026, when the opponents and the partner
+learned to look ahead ([`2026-12-29-bots-look-ahead`](docs/specs/2026-12-29-bots-look-ahead.md)).
+The other modes and the side deck carry the date or the spec they were measured for; Nami,
+Politiikka, Politix and Rock-Paper-Scissors were checked that day to play out identically before
+and after.
 
 | Figure                                                    | Measured              |
 | --------------------------------------------------------- | --------------------- |
-| Median blind score                                        | 1,436                 |
-| Mean blind score                                          | 1,845                 |
-| Blinds scoring nothing at all                             | 21%                   |
-| Clear rate by blind (small / big / small boss / big boss) | 79% / 70% / 66% / 51% |
+| Median blind score                                        | 1,353                 |
+| Mean blind score                                          | 1,772                 |
+| Blinds scoring nothing at all                             | 23%                   |
+| Clear rate by blind (small / big / small boss / big boss) | 79% / 69% / 60% / 49% |
+
+**For this bot the main run hardly changed, because the partner got better too.** The build before,
+measured by the same script on the same day: 1,973 blinds, median 1,436, mean 1,845, 22% scoring
+nothing, cleared 79% / 70% / 64% / 53%.
+
+**For a better player it got clearly harder.** The same run with the player's own play held still
+and only the three bots changed, nobody buying anything:
+
+| The player                    | Blinds cleared per run     | Clear rate | Median blind  |
+| ----------------------------- | -------------------------- | ---------- | ------------- |
+| `basicPolicy` (600 runs)      | 2.29 → 2.17 (−0.12 ± 0.22) | 70% → 68%  | 1,438 → 1,353 |
+| Plays like the old bots (300) | 5.26 → 2.81 (−2.44 ± 0.47) | 84% → 74%  | 2,292 → 1,559 |
+| Plays like the new bots (300) | 8.67 → 5.31 (−3.37 ± 0.69) | 90% → 84%  | 2,831 → 2,292 |
+
+A weak player is carried by the partner; a strong one gains less from that than it loses to two
+better opponents. **No ante threshold was moved for it**, so the ladder is steeper than it was for
+anybody who plays well, and whether to lower it is an open question.
 
 Per ante, and how far the bot gets:
 
-| Ante          | 1     | 2   | 3   | 4   | 5–10        |
-| ------------- | ----- | --- | --- | --- | ----------- |
-| Blinds played | 1,682 | 289 | 24  | 4   | 0           |
-| Cleared       | 72%   | 60% | 67% | 75% | not reached |
+| Ante          | 1     | 2   | 3   | 4–10        |
+| ------------- | ----- | --- | --- | ----------- |
+| Blinds played | 1,620 | 264 | 16  | 0           |
+| Cleared       | 70%   | 63% | 50% | not reached |
 
-All 600 runs ended in game over, the furthest at ante 4, so **antes 5 to 10 are unmeasured**: a
+All 600 runs ended in game over, the furthest at ante 3, so **antes 4 to 10 are unmeasured**: a
 bot that never buys a joker does not reach them. The two top thresholds, 16,000 and 25,000 at
 antes 9 and 10, therefore stand as set rather than as measured — which is a fact about the bot,
-not a claim that the top of the ladder is tuned. Measuring it needs a policy that shops. The
-ante-3 and ante-4 rates read high for the same reason: only a run already going well arrives
-there.
+not a claim that the top of the ladder is tuned. Measuring it needs a policy that shops.
 
-Mean blind score per boss, from the same runs. The samples are 38–79 blinds each, so read them as
+Mean blind score per boss, from the same runs. The samples are 32–72 blinds each, so read them as
 a sanity check on the pools rather than as a ranking:
 
 | Boss                        | Blind      | Blinds | Mean  | Cleared |
 | --------------------------- | ---------- | ------ | ----- | ------- |
-| Mean Multiplier (`kitsas`)  | small boss | 70     | 1,562 | 51%     |
-| Forced Rami (`pakkorami`)   | small boss | 62     | 2,019 | 74%     |
-| Forced Nolo (`pakkonolo`)   | small boss | 79     | 1,880 | 62%     |
-| Spade Ban (`patakielto`)    | small boss | 60     | 1,728 | 68%     |
-| Court Collapse (`kuvakato`) | small boss | 74     | 2,007 | 66%     |
-| Taxman (`verokarhu`)        | small boss | 64     | 2,209 | 75%     |
-| Red Ban (`punainen`)        | big boss   | 46     | 1,681 | 54%     |
-| Handbrake (`kasijarru`)     | big boss   | 38     | 920   | 39%     |
-| At Random (`umpimahka`)     | big boss   | 46     | 1,170 | 41%     |
-| Rush (`kiire`)              | big boss   | 42     | 1,550 | 48%     |
-| Grey Spell (`harmaus`)      | big boss   | 53     | 1,821 | 57%     |
-| Trick Ban (`temppukielto`)  | big boss   | 44     | 1,688 | 61%     |
+| Mean Multiplier (`kitsas`)  | small boss | 63     | 1,438 | 44%     |
+| Forced Rami (`pakkorami`)   | small boss | 70     | 1,819 | 67%     |
+| Forced Nolo (`pakkonolo`)   | small boss | 72     | 1,437 | 51%     |
+| Spade Ban (`patakielto`)    | small boss | 65     | 1,557 | 62%     |
+| Court Collapse (`kuvakato`) | small boss | 64     | 2,034 | 66%     |
+| Taxman (`verokarhu`)        | small boss | 54     | 2,105 | 72%     |
+| Red Ban (`punainen`)        | big boss   | 40     | 1,428 | 50%     |
+| Handbrake (`kasijarru`)     | big boss   | 32     | 1,208 | 47%     |
+| At Random (`umpimahka`)     | big boss   | 43     | 923   | 26%     |
+| Rush (`kiire`)              | big boss   | 38     | 1,166 | 45%     |
+| Grey Spell (`harmaus`)      | big boss   | 34     | 2,060 | 68%     |
+| Trick Ban (`temppukielto`)  | big boss   | 46     | 1,991 | 61%     |
 
 Taxman costs money rather than score, and Grey Spell costs a side deck this bot barely uses, so
 both score high here; a player who has bought cards feels them where the bot does not.
 
 **Trick Ban's row is not a measurement of Trick Ban.** `basicPolicy` buys nothing, so it never
-holds a consumable, and a boss that stops consumables from firing takes nothing from it: the 1,688
-above is the reshuffle a new content row causes and no more, which is why the boss reads as the
+holds a consumable, and a boss that stops consumables from firing takes nothing from it: the 1,991
+above is the draw of the seeds and no more, which is why the boss reads as one of the two
 mildest of the harsh pool. Its real cost is **unmeasured**, and measuring it needs a policy that
 shops — the same gap Grey Spell's row has.
 
 **The two forcing bosses are the clearest case of a bot measuring the bot.** Both take the
 declaration away, and `basicPolicy` declares by counting court cards — so what they remove from it
-is nearly nothing, and both land at the easy end of the mild pool. A player who reads a hand and
-picks the line loses more than the bot does, Forced Nolo especially: it hands rami to an opponent,
-which is also what puts sooli on the table more often than any other blind.
+is nearly nothing. Forced Nolo still lands at the hard end of the mild pool, because it hands rami
+to an opponent, and the opponents play one well now; that is also what puts sooli on the table more
+often than any other blind. A player who reads a hand and picks the line loses more than the bot
+does.
 
 ### The challenge
 
@@ -1082,10 +1140,14 @@ plays the trick phase as it plays any rami and lays out with `chooseLaydown`, th
 search the opponents use**. That is the caveat on every number here: a player who splits and
 merges combinations scores more than this, so read the table as a floor rather than as par.
 
-| Over 200 seeded runs | Median | Mean  | 10th–90th | Min | Max |
-| -------------------- | ------ | ----- | --------- | --- | --- |
-| Run (four deals)     | 634    | 637.6 | 484–790   | 340 | 958 |
-| One deal (800 total) | 154    | 159.4 | —         | 0   | 416 |
+| Over 200 seeded runs | Median | Mean  | 10th–90th | Min | Max   |
+| -------------------- | ------ | ----- | --------- | --- | ----- |
+| Run (four deals)     | 612    | 630.8 | 408–862   | 282 | 1,040 |
+| One deal (800 total) | 150    | 157.7 | —         | 0   | 416   |
+
+The build before the bots looked ahead measures a median of 654 and a mean of 643.0 by the same
+script. The difference is about the size of its own error (−12 ± 22), so it is not evidence of a
+harder mode.
 
 **No run scored below zero, and no deal did either** — the bot always finds something to lay, and
 the pips of a hand of 24 or 28 cards outweigh what is left over. A negative score is reachable
@@ -1099,9 +1161,9 @@ The original target study is historical: two policies over `RACE0`…`RACE399`, 
 (48,000 total), with no accepted sooli, gave the AI-style policy a median of seven deals at
 12,000 versus ten at 15,000. That supported choosing 12,000 then; it is not current pace or a
 termination guarantee. The old accept-every-offer sample (median 11, maximum 27) is historical
-too. Current measurements below include bot offers in both match modes.
+too. Current measurements below include bot offers in both match modes, and bots that look ahead.
 
-**Final measurement, 9 September 2026, after canonical partner returns.** Each row is 400
+**Measured 29 December 2026, with bots that look ahead.** Each row is 400
 seeds `TRAD0`…`TRAD399`, using `playRace(seed, policy, 1, 1000, mode)` with `mode` equal to
 `"race"` or `"tuppi"`, one human and three AI seats. Percentiles use nearest rank. Policies:
 
@@ -1110,79 +1172,106 @@ seeds `TRAD0`…`TRAD399`, using `playRace(seed, policy, 1, 1000, mode)` with `m
 - **B:** unchanged `basicPolicy`; the human declines sooli.
 - **C:** `basicPolicy` accepting every human sooli offer.
 
-Bots use the new conservative acceptance rule in all three. **A is not fully symmetric sooli
+Bots use the conservative acceptance rule in all three. **A is not fully symmetric sooli
 play:** the human always declines while bots may accept. Owner wins means the run owner's pair.
 
 | Mode        | Policy | Total deals | Median | Mean    | p10–p90 | Min–max | ≥15 deals | Owner wins |
 | ----------- | ------ | ----------- | ------ | ------- | ------- | ------- | --------- | ---------- |
-| Race        | A      | 3,235       | 8      | 8.0875  | 5–12    | 1–16    | 1.25%     | 47.25%     |
-| Race        | B      | 2,504       | 6      | 6.26    | 3–9     | 1–14    | 0%        | 11.5%      |
-| Race        | C      | 4,292       | 10     | 10.73   | 4–17    | 1–29    | 22.25%    | 28%        |
-| Traditional | A      | 15,706      | 30     | 39.265  | 7–81    | 3–284   | 75.5%     | 47.5%      |
-| Traditional | B      | 6,035       | 11     | 15.0875 | 4–31    | 2–73    | 39.75%    | 2.25%      |
-| Traditional | C      | 3,200       | 6.5    | 8       | 3–15    | 2–42    | 12%       | 1.5%       |
+| Race        | A      | 3,151       | 8      | 7.8775  | 4–11    | 1–15    | 1.25%     | 47.5%      |
+| Race        | B      | 2,500       | 6      | 6.25    | 3–9     | 1–15    | 0.25%     | 6%         |
+| Race        | C      | 4,443       | 11     | 11.1075 | 5–18    | 1–27    | 26%       | 26.25%     |
+| Traditional | A      | 11,659      | 22     | 29.1475 | 5–60    | 2–159   | 67.75%    | 50.75%     |
+| Traditional | B      | 5,094       | 9      | 12.735  | 3–26    | 1–61    | 31.5%     | 2.5%       |
+| Traditional | C      | 2,963       | 6      | 7.4075  | 3–16    | 1–42    | 11.75%    | 1.5%       |
 
 Bot decisions, excluding human offers and attempts:
 
 | Mode        | Policy | Offers | Attempts | Held | Bust |
 | ----------- | ------ | ------ | -------- | ---- | ---- |
-| Race        | A      | 3,798  | 38       | 16   | 22   |
-| Race        | B      | 3,207  | 31       | 17   | 14   |
-| Race        | C      | 3,948  | 39       | 16   | 23   |
-| Traditional | A      | 18,591 | 170      | 72   | 98   |
-| Traditional | B      | 7,743  | 79       | 33   | 46   |
-| Traditional | C      | 2,898  | 34       | 16   | 18   |
+| Race        | A      | 4,097  | 46       | 32   | 14   |
+| Race        | B      | 3,356  | 29       | 23   | 6    |
+| Race        | C      | 4,284  | 48       | 24   | 24   |
+| Traditional | A      | 15,260 | 138      | 85   | 53   |
+| Traditional | B      | 6,844  | 67       | 43   | 24   |
+| Traditional | C      | 2,855  | 30       | 20   | 10   |
 
-The heuristic accepts rarely and is not optimal: **98 of 170 accepted bot soolis busted** in
-Traditional A (about 58%). All **2,400 matches / 34,972 deals** completed without stalls, with
-an independent banking replay checking totals after every deal. This proves completion for
-these seeds and policies, not a bound on every match or a human play-time estimate.
+The heuristic still accepts rarely, and it holds more often than it used to: **85 of 138 accepted
+bot soolis held** in Traditional A (62%), against 72 of 170 (42%) before the partner chose the card
+it gives back and the soloist learned to duck high. All **2,400 matches / 29,810 deals** completed
+without stalls. This proves completion for these seeds and policies, not a bound on every match or
+a human play-time estimate.
+
+**The same script on the build before reproduces the table this one replaces to the last digit**
+(Race A 3,235 deals and median 8, Traditional A 15,706 deals and median 30), so the differences are
+the bots and nothing else. The race keeps its pace and its target. Traditional Tuppi got shorter
+because a deal is worth more, 12.3 points on average against 11.1, so fewer won deals reach 52. A
+lead is lost back as often as before: 32% of deals reset one in both builds.
+
+### How much better the bots play
+
+Measured by dealing every hand twice in the real game with the two pairs swapped, so that the cards
+cancel out, on 2,400 deals that no rule was tuned on. Every ± in this section is a 95% interval. The unit is the difference between the pairs
+in tuppi's own points, for a deal that is typically worth four to twelve.
+
+| New bots against the ones they replace | Points a deal | Tricks in rami | Tricks in nolo |
+| -------------------------------------- | ------------- | -------------- | -------------- |
+| Card play alone                        | +7.09 ± 0.24  | +1.10          | −1.87          |
+| Card play and declaration              | +7.05 ± 0.25  | +1.13          | −2.06          |
+
+Over whole Traditional matches the new pair beat the old one in **359 of 360**. That says how weak
+the old play was — it opened with every ace it held and ducked an ace with the two — and not how
+strong the new one is against a person, which nothing here measures. A second script written
+separately, on other seeds, agrees: +7.01 ± 0.24, +7.11 ± 0.25 and 358 of 360.
+
+How each part was chosen, against the best version without it:
+
+- **Rules written by hand came first**, and were worth about +4.6 on the old bots. The look-ahead
+  beat those by a further 2.1 in its first version and replaced them.
+- **200 imagined deals.** From 50 to 100 was worth 0.7, from 100 to 200 another 0.6, from 200 to 400
+  0.35 ± 0.35. Dropping the worse half of the cards every 50 deals halves the thinking time, to about
+  a millisecond a card, and costs −0.01 ± 0.15.
+- **How the imagined players lead matters more than how they follow.** Teaching them to keep an ace
+  as the way back in was worth 0.86 ± 0.28. Forbidding the bot itself to lead an ace was worth
+  nothing (−0.29 ± 0.25), so it is free to: it opens a rami
+  with one from about one hand in eight that holds one, where the old bots always did.
+- **Not worth their code, and left out:** guessing at hands from the declarations (+0.05 ± 0.36),
+  and declaring by playing the deal out (+0.24 ± 0.19).
+- **8.5 points for a rami** beat 7.5 by 0.58 ± 0.18 points a deal, 9.5 by 0.15 ± 0.11 and 10.5 by
+  0.75 ± 0.15. **It makes the bots readier to call rami, not slower**: over 20,000 deals 27% of
+  hands declare it where 23% used to, and 68% of the hands with exactly two aces where 59% did. 73%
+  of the ramis hold, against 76%. **Nolo got rarer for it, 13% of deals against 21%.** 9.5 is nearly
+  as strong, declares 46% of the two-ace hands and would play 36% of deals as nolo, so that is the
+  number to move if the bots should be more careful.
 
 ### Traditional Tuppi
 
 **The target stays 52, with the same reset banking and 24/24 raw sooli outcomes.** A reset
-awards neither pair points. The final samples above recorded **5,035 / 1,660 / 801 resets**
-for A / B / C. Traditional A's median is **30 deals**, much longer than Race A's eight;
+awards neither pair points. The samples above recorded **3,743 / 1,395 / 731 resets**
+for A / B / C. Traditional A's median is **22 deals**, much longer than Race A's eight;
 B and C are lopsided losses, not evidence that the rule itself became a quick match.
 
 **Historical comparison, not current pace:** before this feature, baseline `4863da9` on the
 same A seeds measured Race mean **8.0725**, median **8**, and Traditional mean **41.835**,
-median **30.5**, maximum **225**. The final Traditional mean fell to 39.265, but its maximum
-rose to **284**; do not claim the long tail disappeared. The still earlier eight-deal
+median **30.5**, maximum **225**. With both defenders offered a sooli the Traditional mean was
+39.265 and the maximum **284**, until the bots learned to look ahead. The still earlier eight-deal
 Traditional median measured cumulative banking, not the current reset rule. Intermediate
 measurements before the UID-canonical return are superseded and are not used here.
 
-**The main roguelike run changed with `2026-09-16-ai-takes-sooli-when-sensible`: bot defenders
-there may now solo too, and only the soloist's pair banks a sooli.** Re-measured over the same
-**200 seeds `SEED0`…`SEED199`, `playRun(seed, basicPolicy)`**: **1,440 deals** (up from 1,434),
-**mean deal score 763.928472** (up from 747.781729, **+2.16%**). Blind clear rate by ante: **69%
-(359/522) at ante 1, 57% (46/81) at ante 2, 71% (5/7) at ante 3**; no run in the sample reached
-ante 4, and all 200 runs ended in game over.
+**In the main roguelike run bot defenders may solo too, and only the soloist's pair banks a sooli**
+(`2026-09-16-ai-takes-sooli-when-sensible`). Over the **200 seeds `SEED0`…`SEED199`,
+`playRun(seed, basicPolicy)`**, with bots that look ahead: **1,519 deals, mean deal score
+739.877551**, against 1,440 deals at mean 763.928472 for the build before, measured by the same
+script on the same day (−3.1%, which is within the noise of a sample this size). Blind clear rate by ante: **69% (381/549) at ante 1, 63% (51/81) at
+ante 2, 3 of 5 at ante 3**; no run in the sample reached ante 4, and all 200 ended in game over.
+`playRun` leaves the deal that ends a run out of its deal list, so the whole sample is 1,719 deals:
+they hold **18 accepted bot soolis, 7 of them busted**. `basicPolicy` never accepts a sooli itself.
 
-**Accepted bot soolis, both samples, because the two differ sharply.** `playRun` leaves the deal
-that ends a run out of its deal list, so the 1,440 deals above are not the whole 200 runs: they
-hold **8 accepted bot soolis, 2 of which busted**, while the 200 run-ending deals hold **6 more,
-5 of them busted** — **14 accepted and 7 busted over the whole sample**, exactly half. Quote the
-sample with the figure. `basicPolicy` never accepts a sooli itself, so all 14 are a bot's, and
-the half that bust is the conservative heuristic behaving as the Traditional measurement above
-already described it rather than anything new.
-
-**Both figures above were re-measured, and the pair this paragraph first carried was wrong.** It
-quoted a baseline of 1,634 deals at mean 659.235618 and claimed +15.9%; the actual tree at
-`fbdf2b1`, the commit this change branched from, measures **1,434 deals at mean 747.781729**. The
-stale baseline appears to predate several intervening changes and was never re-measured against
-the commit it was being compared with. The real effect is **+6 deals and +2.16%**, which is the
-scale a divergence of 14 soolis across the sample would be expected to produce — the original
-paragraph's own hedge, that "14 soolis cannot move a mean this far on their own", was the tell
-that the baseline rather than the change was at fault. The 10% clause in the spec's Assumptions
-was therefore never tripped, and no constant in `ANTES`, `BLIND_REWARD` or `shouldSooli` was
-tuned. **A "before" figure has to be measured in the tree it names**, on the same day, by the same
-script as the "after" — quoting a number from an earlier README is how a change gets credited with
-an effect it did not have. These are headless results; the
+**A "before" figure has to be measured in the tree it names**, on the same day, by the same script
+as the "after" — quoting a number from an earlier README is how a change gets credited with an
+effect it did not have, and an earlier version of this paragraph did exactly that. These are
+headless results; the
 [feature verification record](docs/specs/2026-09-09-both-defenders-sooli.md#implementation-and-verification-record)
-for the both-defenders spec documents that spec's own gates, mutations and browser checks, and
-[2026-09-16-ai-takes-sooli-when-sensible.md](docs/specs/2026-09-16-ai-takes-sooli-when-sensible.md)
-is this change's own spec.
+for the both-defenders spec documents that spec's own gates, mutations and browser checks.
 
 ### Multiplayer Tupatro
 
@@ -1199,7 +1288,7 @@ change and left at its 16 September figure. Every match in both Multiplayer Tupa
 | ----------------------- | ----- | ------ | ------ | ------- | ------- | ------------------------- |
 | MP Tupatro — before ♣K  | 4,025 | 15     | 20.125 | 4–43    | 2–111   | 95.03% (3,825/4,025)      |
 | MP Tupatro — after ♣K   | 4,015 | 14.5   | 20.075 | 4–45    | 2–97    | 99.03% (3,976/4,015)      |
-| Traditional (unchanged) | 2,937 | 12     | 15.69  | 4–29    | 2–74    | n/a                       |
+| Traditional (unchanged) | 3,137 | 12     | 15.69  | 4–29    | 2–74    | n/a                       |
 
 **The before row does not match the 16 September figure this table used to carry (3,825 deals,
 94.77% spent), and the gap is the counting method, not the game.** That figure came from an
@@ -1220,7 +1309,7 @@ _which_ temppu or _when_, and it does not decide whether to play the ♣K for it
 thinking player's pace, and the ♣K's own value, could differ either way.
 
 **A four-human Traditional Tuppi baseline is new here too**, and it is not the same figure as the
-one-human, three-bot Traditional row in the previous section (median 30, mean 39.265): with every
+one-human, three-bot Traditional row in the previous section (median 22, mean 29.1475): with every
 seat human, `basicPolicy` never accepts a sooli and the game runs faster — median 12, mean 15.69,
 on the identical 200 seeds. The two rows in this table are therefore comparable to each other and
 to nothing above.

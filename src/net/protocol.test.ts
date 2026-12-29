@@ -26,8 +26,8 @@ function midDeal(): GameState {
 /* Pinned so a version bump for a reducer-rule change (this one lets a second
    human play Rock-Paper-Scissors) is a deliberate edit here, not a drive-by
    one — see NET_VERSION's own comment for what v12 fixes. */
-it("NET_VERSION is 20", () => {
-  expect(NET_VERSION).toBe(20);
+it("NET_VERSION is 21", () => {
+  expect(NET_VERSION).toBe(21);
 });
 
 describe("the scope table", () => {
@@ -69,6 +69,7 @@ describe("the scope table", () => {
         "acceptSooli",
         "declineSooli",
         "sooliGive",
+        "sooliReturn",
         "startSooliPlay",
         "playCard",
         "layCards",
@@ -337,7 +338,7 @@ describe("a race a seat table started", () => {
 });
 
 describe("a message off the wire", () => {
-  it.each(["soolioffer", "sooligive", "sooliready"] as const)(
+  it.each(["soolioffer", "sooligive", "soolireturn", "sooliready"] as const)(
     "round-trips the AI %s tick",
     (phase) => {
       const a = { type: "aiSooli", p: 3, phase } as const;

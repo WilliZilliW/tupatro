@@ -1,5 +1,5 @@
 import { teamOf } from "../../game/constants";
-import { leadSuit } from "../../game/rules";
+import { leadSuit, sooliActor } from "../../game/rules";
 import { useGameState } from "../../hooks/useGame";
 import { useSpectating } from "../../hooks/useNet";
 import { useViewSeat } from "../../hooks/useSeat";
@@ -13,13 +13,10 @@ export function Hint() {
   const { t, seatName } = useI18n();
 
   const text = (): string => {
-    if (
-      (g.phase === "soolioffer" || g.phase === "sooligive" || g.phase === "sooliready") &&
-      g.sooliSeat !== null &&
-      (spectating || g.sooliSeat !== you || g.seats[you] !== "human")
-    )
-      return t("hint.sooliWait", {
-        who: seatName(g.sooliSeat, spectating || g.seats[you] !== "human" ? null : you),
+    const actor = sooliActor(g);
+    if (actor !== null && (spectating || actor !== you || g.seats[you] !== "human"))
+      return t(g.phase === "soolireturn" ? "hint.sooliReturnWait" : "hint.sooliWait", {
+        who: seatName(actor, spectating || g.seats[you] !== "human" ? null : you),
       });
     /* Nami has no declaration to read g.mode against — it is forced to "rami"
        so every other path has a defined value — so the play line is the
@@ -58,6 +55,7 @@ export function Hint() {
     }
     if (g.phase === "swap") return t("hint.swapPickSide");
     if (g.phase === "sooligive") return t("hint.sooliGive");
+    if (g.phase === "soolireturn") return t("hint.sooliReturn");
     if (g.phase === "sooliready") return t("hint.sooliStart");
     if (g.phase === "declare" || g.phase === "soolioffer") return t("hint.declare");
     return "";

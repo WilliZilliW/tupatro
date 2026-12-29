@@ -1,5 +1,5 @@
 import { act, advance } from "../game/drive";
-import { chooseLaydown } from "../game/ai";
+import { chooseLaydown, chooseSooliReturn } from "../game/ai";
 import { econOf } from "../game/economy";
 import { dealPoints } from "../game/points";
 import { dealScores } from "../game/race";
@@ -29,6 +29,8 @@ export type Policy = {
   playSooli: (g: GameState, p: Seat) => boolean;
   /* The card to give away in sooli; the highest by default. */
   sooliGive: (g: GameState, p: Seat) => string;
+  /* The card this seat gives a partner who is playing a sooli. */
+  sooliReturn: (g: GameState, p: Seat) => string;
   /* The tuppipakka swap: the side-deck card to bring in, or null to stop.
      Only a card whose twin is in hand can be brought in, so the policy has to
      look at the hand — a bot that swaps blindly measures nothing. */
@@ -53,6 +55,9 @@ export const basicPolicy: Policy = {
   },
   playSooli: () => false,
   sooliGive: (g, p) => g.hands[p].slice().sort((a, b) => rv(g, b) - rv(g, a))[0].uid,
+  /* The bots' own rule, so a measured sooli gets the same help from either
+     kind of partner. */
+  sooliReturn: (g, p) => (chooseSooliReturn(g, p) ?? g.hands[p][0]).uid,
   /* Takes every enhancement it can: with the twin rule there is no card to
      give up, so a possible swap is never a bad one. */
   swap: (g, p) => {
@@ -120,6 +125,9 @@ export function playToScreen(state: GameState, policy: Policy = basicPolicy): Ga
         break;
       case "sooligive":
         s = act(s, { type: "sooliGive", p: me, uid: policy.sooliGive(s, me) });
+        break;
+      case "soolireturn":
+        s = act(s, { type: "sooliReturn", p: me, uid: policy.sooliReturn(s, me) });
         break;
       case "sooliready":
         s = act(s, { type: "startSooliPlay", p: me });
@@ -288,6 +296,9 @@ export function playRace(
         break;
       case "sooligive":
         s = act(s, { type: "sooliGive", p: me, uid: policy.sooliGive(s, me) });
+        break;
+      case "soolireturn":
+        s = act(s, { type: "sooliReturn", p: me, uid: policy.sooliReturn(s, me) });
         break;
       case "sooliready":
         s = act(s, { type: "startSooliPlay", p: me });

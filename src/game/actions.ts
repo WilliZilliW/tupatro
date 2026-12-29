@@ -94,8 +94,14 @@ export type Action =
   | { type: "acceptSooli"; p: Seat }
   | { type: "declineSooli"; p: Seat }
   | { type: "sooliGive"; p: Seat; uid: string }
+  /* `p` is the soloist's partner, choosing the card that goes back. */
+  | { type: "sooliReturn"; p: Seat; uid: string }
   | { type: "startSooliPlay"; p: Seat }
-  | { type: "aiSooli"; p: Seat; phase: "soolioffer" | "sooligive" | "sooliready" } /* auto */
+  | {
+      type: "aiSooli";
+      p: Seat;
+      phase: "soolioffer" | "sooligive" | "soolireturn" | "sooliready";
+    } /* auto */
   /* tricks */
   | { type: "playCard"; p: Seat; uid: string }
   | { type: "aiPlay" } /* auto */

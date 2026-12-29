@@ -80,8 +80,13 @@ import type { GameState, Seat } from "../game/types";
   rather than in the take: a v19 peer opens the result in the take's own
   transition — a reducer-rule bump with no message shape, SCOPE, guestMay,
   parseMsg or politixHash change.
+  v21 teaches the bots tuppi and lets the soloist's partner choose the card
+  that goes back in a sooli: every peer runs chooseAI for itself on an aiPlay,
+  so a v20 peer plays a different card at the first bot turn, and it draws the
+  returned card from `rngState` where v21 has a `soolireturn` phase and a
+  `sooliReturn` action it does not know.
   Reject older engines before their rules diverge. */
-export const NET_VERSION = 20;
+export const NET_VERSION = 21;
 
 export const PLAYER_NAME_MAX = 20;
 
@@ -178,6 +183,7 @@ export const SCOPE: Record<Action["type"], Scope> = {
   acceptSooli: "seat",
   declineSooli: "seat",
   sooliGive: "seat",
+  sooliReturn: "seat",
   startSooliPlay: "seat",
   playCard: "seat",
   layCards: "seat",
@@ -410,7 +416,10 @@ const isAction = (x: unknown): x is Action => {
   if (a.type === "aiSooli")
     return (
       isSeat(a.p) &&
-      (a.phase === "soolioffer" || a.phase === "sooligive" || a.phase === "sooliready")
+      (a.phase === "soolioffer" ||
+        a.phase === "sooligive" ||
+        a.phase === "soolireturn" ||
+        a.phase === "sooliready")
     );
   return true;
 };

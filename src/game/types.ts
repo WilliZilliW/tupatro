@@ -27,6 +27,7 @@ export type Phase =
   | "declare"
   | "soolioffer"
   | "sooligive"
+  | "soolireturn"
   | "sooliready"
   | "play"
   | "resolve"
@@ -412,6 +413,11 @@ export type GameState = {
   ramSeat: Seat | null;
   ramTeam: 0 | 1 | null;
   shows: [Show | null, Show | null, Show | null, Show | null];
+  /* The suits each seat has failed to follow in this deal. Public — everybody
+     at the table saw it happen — and kept because the trick it happened in is
+     gone by the time it matters: lookahead.ts reads it so that no bot imagines
+     a card in a hand that has shown it cannot be there. */
+  voids: [Suit[], Suit[], Suit[], Suit[]];
   declSeq: Seat[];
   declIdx: number;
 
@@ -422,8 +428,11 @@ export type GameState = {
   sooliSeat: Seat | null;
   sooliOrder: Seat[] | null;
   sooliBust: boolean;
-  /* The sooli card exchange is a visible step, not an automatic choice. */
-  sooliExchange: { gave: Card; got: Card } | null;
+  /* The sooli card exchange is a visible step, not an automatic choice, and
+     each side chooses its own card. `got` is null while the partner is still
+     choosing: the card given has left the soloist's hand and lies here, where
+     the partner's window must not draw it. */
+  sooliExchange: { gave: Card; got: Card | null } | null;
 
   /* Tricks taken, indexed by team (teamOf), not by "us" and "them". */
   tricks: [number, number];

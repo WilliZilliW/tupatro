@@ -1,10 +1,11 @@
 import { isStone, isWild, matchesSuit, partyOf, rv } from "./cards";
 import { comboOk, isRun, isSet, pipTotal } from "./laydown";
+import { lookahead, type LookState } from "./lookahead";
 import { NAMI_VARIANT, namiTrick } from "./nami";
 import { sofiaIn } from "./politics";
 import { governmentFor, puolueTrick, termOf } from "./puolue";
 import { pick, type Rng } from "./rng";
-import { partnerOf } from "./constants";
+import { SUITS, partnerOf } from "./constants";
 import { currentWinner, leadSuit, legalCards, ownerSeat, trickSize } from "./rules";
 import type { Card, GameState, Seat, Suit } from "./types";
 
@@ -12,18 +13,20 @@ import type { Card, GameState, Seat, Suit } from "./types";
    This is heuristics, not optimal play. Randomness arrives as a parameter, so
    the functions stay pure and the run stays reproducible. */
 
+/* What a hand is worth when choosing between rami and nolo: the cards that take
+   tricks, and nothing else. A suit of one card or none used to count a point
+   here; a short suit wins nothing in a game with no trump. */
 export function handPower(g: Pick<GameState, "hands">, p: Seat): number {
-  const h = g.hands[p];
-  let s = 0;
-  for (const c of h) s += c.r === 14 ? 3 : c.r === 13 ? 2 : c.r === 12 ? 1 : 0;
-  const bySuit: Partial<Record<Suit, number>> = {};
-  h.forEach((c) => (bySuit[c.s] = (bySuit[c.s] || 0) + 1));
-  for (const k of Object.keys(bySuit) as Suit[]) if ((bySuit[k] ?? 0) <= 1) s += 1;
-  return s;
+  const worth: Partial<Record<number, number>> = { 14: 3, 13: 2, 12: 1, 11: 0.5 };
+  return g.hands[p].reduce((s, c) => s + (isStone(c) ? 0 : (worth[c.r] ?? 0)), 0);
 }
 
+/* Measured against the threshold it replaced and against stricter and looser
+   ones, on the same deals from both sides — see the README. */
+export const RAMI_POWER = 8.5;
+
 export function aiDeclare(g: Pick<GameState, "hands">, p: Seat): "rami" | "nolo" {
-  return handPower(g, p) >= 9 ? "rami" : "nolo";
+  return handPower(g, p) >= RAMI_POWER ? "rami" : "nolo";
 }
 
 type AiState = Pick<
@@ -31,7 +34,9 @@ type AiState = Pick<
   | "hands"
   | "trick"
   | "sooli"
+  | "sooliSeat"
   | "sooliOrder"
+  | "tricks"
   | "mode"
   | "boss"
   | "seats"
@@ -39,7 +44,37 @@ type AiState = Pick<
   | "partyMap"
   | "seed"
   | "raceDeal"
->;
+> &
+  LookState;
+
+const maxBy = (cards: Card[], value: (c: Card) => number): Card =>
+  cards.reduce((best, c) => (value(c) > value(best) ? c : best));
+
+/* The soloist against two defenders. The partner's hand has left the table and
+   nobody has seen what was in it, so counting the cards still out would be
+   peeking: this reads its own hand only. Ducks with the biggest card that
+   ducks, and throws away high cards that have no small one to hide behind. */
+function playSoloist(g: AiState, legal: Card[]): Card {
+  const rank = (c: Card) => rv(g, c);
+  /* Two cards can be worth exactly the same, and maxBy keeps the first. A
+     player's hand is laid out differently from a bot's, so the first is
+     settled here and not by the layout. */
+  const cards = legal
+    .slice()
+    .sort((a, b) => SUITS.indexOf(a.s) - SUITS.indexOf(b.s) || (a.uid < b.uid ? -1 : 1));
+  const w = currentWinner(g);
+  const ls = leadSuit(g);
+  const following = cards.filter((c) => !isStone(c) && matchesSuit(c, ls));
+  if (!w || !following.length)
+    return maxBy(cards, (c) =>
+      isStone(c)
+        ? -100
+        : rank(c) - 3 * cards.filter((x) => x.s === c.s && rank(x) < rank(c)).length,
+    );
+  const under = isStone(w.card) ? [] : following.filter((c) => rank(c) <= rank(w.card));
+  if (under.length) return maxBy(under, rank);
+  return cards.find(isStone) ?? maxBy(following, (c) => -rank(c));
+}
 
 export function chooseAI(g: AiState, p: Seat, rng: Rng): Card {
   const legal = legalCards(g, p);
@@ -47,6 +82,19 @@ export function chooseAI(g: AiState, p: Seat, rng: Rng): Card {
      owner would otherwise be able to count on. */
   if (g.boss && g.boss.id === "umpimahka" && p === partnerOf(ownerSeat(g)) && !g.sooli)
     return pick(rng, legal);
+
+  /* Tuppi proper is played by looking ahead. Nami and Politiikka price the
+     cards rather than the count and were measured with the rules below, and a
+     sooli's defenders keep the slack documented there, so those three stay on
+     them — and so does the odd position the look-ahead cannot imagine, such as
+     a trick led with a stone card. */
+  const pricesCards =
+    g.challenge === "nami" || g.challenge === "namihard" || g.challenge === "politiikka";
+  if (!pricesCards) {
+    if (g.sooli && p === g.sooliSeat) return playSoloist(g, legal);
+    const card = lookahead(g, p);
+    if (card) return card;
+  }
 
   const low = (a: Card[]) => a.slice().sort((x, y) => rv(g, x) - rv(g, y))[0];
   const high = (a: Card[]) => a.slice().sort((x, y) => rv(g, y) - rv(g, x))[0];
@@ -187,6 +235,21 @@ export function shouldSooli(g: Pick<GameState, "hands">, p: Seat): boolean {
 export function chooseSooliGive(g: Pick<GameState, "hands">, p: Seat): Card | null {
   return g.hands[p].reduce<Card | null>(
     (best, c) => (!best || rv({ sooli: true }, c) > rv({ sooli: true }, best) ? c : best),
+    null,
+  );
+}
+
+/* The partner's half of the exchange. They choose from their own hand and are
+   shown neither the soloist's hand nor the card coming the other way, so the
+   best they can do is the card least likely to take a trick: a stone card,
+   which never can, and otherwise the lowest one, the ace being lowest here.
+   A tie goes to the first in hand order, which is safe only because the
+   reducer asks this for a bot's seat alone: no window can rearrange a bot's
+   hand, so it reads the same on every peer. */
+export function chooseSooliReturn(g: Pick<GameState, "hands">, p: Seat): Card | null {
+  const cost = (c: Card) => (isStone(c) ? 0 : rv({ sooli: true }, c));
+  return g.hands[p].reduce<Card | null>(
+    (best, c) => (!best || cost(c) < cost(best) ? c : best),
     null,
   );
 }

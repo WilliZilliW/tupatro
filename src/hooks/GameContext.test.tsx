@@ -511,6 +511,10 @@ describe("GameProvider writes a challenge to its own run slot", () => {
           send({ type: "declineSooli", p: me });
           continue;
         }
+        if (g.phase === "soolireturn") {
+          send({ type: "sooliReturn", p: me, uid: basicPolicy.sooliReturn(g, me) });
+          continue;
+        }
         throw new Error(`no move for ${g.phase}`);
       }
       const tick = nextTick(g);
@@ -576,6 +580,10 @@ describe("GameProvider writes a challenge to its own run slot", () => {
           send({ type: "declineSooli", p: me });
           continue;
         }
+        if (g.phase === "soolireturn") {
+          send({ type: "sooliReturn", p: me, uid: basicPolicy.sooliReturn(g, me) });
+          continue;
+        }
         throw new Error(`no move for ${g.phase}`);
       }
       const tick = nextTick(g);
@@ -639,6 +647,10 @@ describe("GameProvider writes a challenge to its own run slot", () => {
         }
         if (g.phase === "soolioffer") {
           send({ type: "declineSooli", p: me });
+          continue;
+        }
+        if (g.phase === "soolireturn") {
+          send({ type: "sooliReturn", p: me, uid: basicPolicy.sooliReturn(g, me) });
           continue;
         }
         throw new Error(`no move for ${g.phase}`);
@@ -851,6 +863,10 @@ describe("a match writes only its own board", () => {
         }
         if (g.phase === "soolioffer") {
           send({ type: "declineSooli", p: me });
+          continue;
+        }
+        if (g.phase === "soolireturn") {
+          send({ type: "sooliReturn", p: me, uid: basicPolicy.sooliReturn(g, me) });
           continue;
         }
         throw new Error(`no move for ${g.phase}`);
@@ -1617,6 +1633,11 @@ describe("a hosted race writes nothing to any save slot", () => {
           act(() => void seen.net?.dispatch({ type: "declineSooli", p: me }));
           continue;
         }
+        if (g.phase === "soolireturn") {
+          const uid = basicPolicy.sooliReturn(g, me);
+          act(() => void seen.net?.dispatch({ type: "sooliReturn", p: me, uid }));
+          continue;
+        }
         throw new Error(`no move for ${g.phase}`);
       }
       const tick = nextTick(g);
@@ -1767,6 +1788,10 @@ describe("the shared table's window", () => {
         }
         if (g.phase === "soolioffer") {
           w.intent({ type: "declineSooli", p: me });
+          continue;
+        }
+        if (g.phase === "soolireturn") {
+          w.intent({ type: "sooliReturn", p: me, uid: basicPolicy.sooliReturn(g, me) });
           continue;
         }
         throw new Error(`no move for ${g.phase}`);

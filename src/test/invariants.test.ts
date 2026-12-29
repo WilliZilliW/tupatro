@@ -44,6 +44,7 @@ const PURE_CORE = [
   "src/game/politics.ts",
   "src/game/puolue.ts",
   "src/game/ai.ts",
+  "src/game/lookahead.ts",
   "src/game/shop.ts",
   "src/game/schedule.ts",
   "src/game/save.ts",

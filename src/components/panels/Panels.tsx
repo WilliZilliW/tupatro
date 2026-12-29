@@ -1,3 +1,4 @@
+import { sooliActor } from "../../game/rules";
 import { useGameState } from "../../hooks/useGame";
 import { useSpectating } from "../../hooks/useNet";
 import { useViewSeat } from "../../hooks/useSeat";
@@ -7,6 +8,7 @@ import { LaydownPanel } from "./LaydownPanel";
 import { SooliGive } from "./SooliGive";
 import { SooliOffer } from "./SooliOffer";
 import { SooliReady } from "./SooliReady";
+import { SooliReturn } from "./SooliReturn";
 import { SwapPanel } from "./SwapPanel";
 
 /* The decision panel for the current phase. These are not modal: your own
@@ -54,13 +56,10 @@ export function Panels() {
   /* Sooli offers move between defenders in every mode — the main run included,
      since a bot may take one there now — so a window must never see another
      seat's choice or its private exchange, an AI's turn included.
-     Scoped to the three sooli phases on purpose: sooliSeat is null for most of
-     a deal, so an unscoped test would blank every panel drawn below this. */
-  if (
-    (phase === "soolioffer" || phase === "sooligive" || phase === "sooliready") &&
-    (sooliSeat !== you || seats[you] !== "human")
-  )
-    return null;
+     The partner's own choice is theirs in the same way. sooliActor is null
+     outside the sooli phases, so no panel drawn below this is blanked. */
+  const actor = sooliActor({ phase, sooliSeat });
+  if (actor !== null && (actor !== you || seats[you] !== "human")) return null;
   if (phase === "soolioffer")
     return (
       <DeclPanel>
@@ -71,6 +70,12 @@ export function Panels() {
     return (
       <DeclPanel>
         <SooliGive />
+      </DeclPanel>
+    );
+  if (phase === "soolireturn")
+    return (
+      <DeclPanel>
+        <SooliReturn />
       </DeclPanel>
     );
   if (phase === "sooliready")

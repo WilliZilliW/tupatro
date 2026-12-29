@@ -1,4 +1,4 @@
-import { handPower } from "../../game/ai";
+import { RAMI_POWER, handPower } from "../../game/ai";
 import { useDispatch, useGameState } from "../../hooks/useGame";
 import { useViewSeat } from "../../hooks/useSeat";
 import { useI18n } from "../../i18n/useI18n";
@@ -10,7 +10,7 @@ export function DeclarePanel() {
   const g = useGameState();
   const dispatch = useDispatch();
   const you = useViewSeat();
-  const { t, seatName } = useI18n();
+  const { t, fmt, seatName } = useI18n();
 
   const forcedRami = g.boss?.id === "pakkorami";
   const forcedNolo = g.boss?.id === "pakkonolo";
@@ -24,8 +24,8 @@ export function DeclarePanel() {
       <div className="ln">
         <span>{t("declare.power")}</span>
         <b>
-          {power}
-          {t(power >= 9 ? "declare.powerGood" : "declare.powerWeak")}
+          {fmt(power)}
+          {t(power >= RAMI_POWER ? "declare.powerGood" : "declare.powerWeak")}
         </b>
       </div>
       {prev.length > 0 && (
