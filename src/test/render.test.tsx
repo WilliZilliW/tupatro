@@ -7366,8 +7366,9 @@ describe("a Politiikka deal claims no declaration on the felt", () => {
 });
 
 /* The Sofia marker: a text glyph on the ♥Q, only in Politiikka, never
-   elsewhere. Her portrait is the opposite — unconditional, like the two club
-   honours' — and has its own describe block below. */
+   elsewhere. Her portrait is the opposite — drawn in every mode but
+   Traditional Tuppi, like the two club honours' — and has its own describe
+   block below. */
 describe("Politiikka's Sofia marker", () => {
   it("marks the ♥Q in a Politiikka deal", () => {
     const c = card("H", 12);
@@ -7462,21 +7463,35 @@ describe("Politiikka's Sofia rampage", () => {
   );
 });
 
-/* Sofia's portrait: the same unconditional pattern the two club honours'
-   images already have — a named character's card draws her face wherever
-   the card itself is drawn, whatever mode is live, in place of the ordinary
-   suit glyph .big would otherwise print. */
-describe("Sofia's portrait", () => {
-  it("draws her face in place of the ordinary heart glyph, in every mode", () => {
-    for (const challenge of [null, "tuppi", "race", "nami", "rummikub", "politiikka"] as const) {
+/* The three portraits, ♣K, ♣Q and ♥Q: a named character's card draws a face in
+   place of the suit glyph .big would otherwise print, in every mode but one.
+   Traditional Tuppi is dealt from a plain deck. */
+describe("the three portraits", () => {
+  const FACES = [card("C", 13), card("C", 12), card("H", 12)];
+
+  it("draws a face in place of the suit glyph, in every mode but Traditional Tuppi", () => {
+    for (const challenge of [null, ...CHALLENGES.map((c) => c.id)]) {
+      if (challenge === "tuppi") continue;
+      for (const c of FACES) {
+        const { container, unmount } = renderWith(
+          loadedState({ challenge }),
+          <PlayingCard card={c} />,
+        );
+        expect(container.querySelector(".card .portrait")?.tagName).toBe("IMG");
+        expect(container.querySelector(".card .big")).toBeNull();
+        unmount();
+      }
+    }
+  });
+
+  it("draws them as ordinary cards in Traditional Tuppi", () => {
+    for (const c of FACES) {
       const { container, unmount } = renderWith(
-        loadedState({ challenge }),
-        <PlayingCard card={card("H", 12)} />,
+        loadedState({ challenge: "tuppi" }),
+        <PlayingCard card={c} />,
       );
-      const img = container.querySelector(".card .portrait");
-      expect(img).not.toBeNull();
-      expect(img?.tagName).toBe("IMG");
-      expect(container.querySelector(".card .big")).toBeNull();
+      expect(container.querySelector(".card img, .card .portrait")).toBeNull();
+      expect(container.querySelector(".card .big")?.textContent).toBe(SM[c.s].g);
       unmount();
     }
   });
@@ -7494,7 +7509,7 @@ describe("Sofia's portrait", () => {
    monogram in place of the ordinary suit glyph for clubs, hearts, diamonds
    and spades, only in this mode — the ordinary glyph stays everywhere
    else, and the three existing honours (♣K, ♣Q, ♥Q/Sofia) keep their own
-   unconditional portraits regardless of mode, exactly as the plain glyph
+   portraits here too, exactly as the plain glyph
    they used to sit in front of did. Spades used to keep the plain glyph and
    carry a small text corner badge (`.psbadge`) instead; that badge is gone
    now that every suit's own centre icon carries its party's mark. Two more

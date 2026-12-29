@@ -43,7 +43,7 @@ screens English output for.
 npm run dev        # Vite dev server with HMR on http://localhost:5173
 npm run build      # tsc -b && vite build -> dist/
 npm run preview    # serve the production build locally
-npm test           # vitest run — 3,346 permanent tests in the last reported run
+npm test           # vitest run — 3,347 permanent tests in the last reported run
 npm run test:watch # vitest in watch mode
 npm run typecheck  # tsc -b --noEmit
 npm run lint       # eslint
@@ -1298,8 +1298,9 @@ null` — the same `handend` guard, because `resolveRps` ends the match by setti
   or heart. All three read `isKingOfClubs` / `isQueenOfClubs` / `isSofia` from `game/cards.ts`, the
   same predicates `PlayingCard.tsx`'s portraits use, so the rule and the face can never name
   different cards — Sofia's portrait (`src/assets/sofia.png`, cropped, colour- and sharpness-matched
-  to `vaykka.png`/`katri-ristiakka.png` by hand) is unconditional exactly like the two clubs', in
-  every mode, not only Politiikka; her letter badge (`.sofia`, the "S") is what stays Politiikka-only
+  to `vaykka.png`/`katri-ristiakka.png` by hand) is drawn exactly like the two clubs', in
+  every mode but Traditional Tuppi (`faces` in `PlayingCard.tsx`: that mode is a plain deck), not
+  only in Politiikka; her letter badge (`.sofia`, the "S") is what stays Politiikka-only
   — see the Politiikka section below for that split. `isSofia(a) ? isSofia(b) ? 0 : -1` rather than a
   bare `-1` is what keeps `rpsCompare(x, x) === 0` for every card, Sofia included, which the
   antisymmetry sweep over the whole deck would otherwise catch at the one card compared to itself.
@@ -1628,7 +1629,7 @@ termOf(d.raceDeal)), d.mode, cards.map(c => partyOf(d, c)))`, plus `toast.sofia`
   `PlayingCard` marks a government party's own emblem with a class of its own, gated on this id
   alone; `trad` stays exactly `"tuppi" | "race"`. Sofia's own letter badge (the "S") is gated the
   same way, but that is now the _only_ Politiikka-only thing about her — her portrait, added for
-  Rock-Paper-Scissors' own always-loses rule, draws in every mode, this one included.
+  Rock-Paper-Scissors' own always-loses rule, draws in every mode but Traditional Tuppi, this one included.
 - **All four suits' own big centre glyph become a stylised icon, gated on this id alone.**
   `ClubClover`, `HeartRose`, `DiamondCornflower` and `SpadePS` — four small inline SVGs at the
   bottom of `PlayingCard.tsx`, each set to `currentColor` (fill or stroke) so they inherit
@@ -1663,11 +1664,11 @@ termOf(d.raceDeal)), d.mode, cards.map(c => partyOf(d, c)))`, plus `toast.sofia`
   `.psbadge` and its CSS are gone either way. A card's `party` (the emblem in its own corner) is
   still drawn from Politiikka's entirely fictional `PARTIES` list regardless of any of this — the
   real parties these evoke never meet the fictional government mechanic; it is a second, purely
-  visual layer over the suits. **The three existing honours keep their own portraits, unconditional
-  and checked first** — `isKingOfClubs`/`isQueenOfClubs`/`isSofia` all sit ahead of the suit-icon
+  visual layer over the suits. **The three existing honours keep their own portraits, in every mode
+  but Traditional Tuppi and checked first** — `isKingOfClubs`/`isQueenOfClubs`/`isSofia` all sit ahead of the suit-icon
   branches in the same ternary chain the plain glyph used to be the tail of, so ♣K, ♣Q and ♥Q/Sofia
   are entirely unaffected.
-- **Two more honours exist, Politiikka-only rather than unconditional: `KokoomusLeader` at ♦K,
+- **Two more honours exist, Politiikka-only, unlike those three: `KokoomusLeader` at ♦K,
   `PsLeader` at ♠Q** — the same two inline-SVG-in-`.portrait` shape as the three existing honours'
   `<img>`s, sized to the same 40px circular frame, but a `<span>` wrapping hand-drawn shapes rather
   than an imported photograph, and gated on `g.challenge === "politiikka"` in the ternary ahead of
@@ -1891,7 +1892,7 @@ Current measured figures are in the README. Update them when balance changes.
 
 ## Tests
 
-3,346 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
+3,347 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
 with the code they cover. Final both-defenders gates passed; browser probes covered both locales
 and match modes at 1280×500 and 390×844. The spec records the verification limits.
 
