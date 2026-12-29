@@ -493,7 +493,7 @@ describe("GameProvider writes a challenge to its own run slot", () => {
 
   it("writes the race's own slot at its first dealend, and none of the other three keys", () => {
     mount();
-    send({ type: "startChallenge", id: "race" });
+    send({ type: "startChallenge", id: "race", seed: "MATCH4" });
     for (let guard = 0; guard < 60_000; guard++) {
       const g = holder.g!;
       if (g.screen?.kind === "dealend" || g.screen?.kind === "raceover") break;
@@ -627,7 +627,7 @@ describe("GameProvider writes a challenge to its own run slot", () => {
 
   it("clears the slot at raceover, and still files the board row", () => {
     mount();
-    send({ type: "startChallenge", id: "race" });
+    send({ type: "startChallenge", id: "race", seed: "MATCH4" });
     for (let guard = 0; guard < 60_000; guard++) {
       const g = holder.g!;
       if (g.screen?.kind === "raceover") break;
@@ -846,7 +846,9 @@ describe("a match writes only its own board", () => {
   /* Plays a whole race through the real provider — no timers, the same way
      drive.ts does it — so what is asserted is the effect the app runs. */
   function playThrough(id: MatchId = "race") {
-    send({ type: "startChallenge", id });
+    /* A named seed, because a random one may take thirty deals or more and run
+       into the test's time limit on a slow machine. This one takes ten at most. */
+    send({ type: "startChallenge", id, seed: "MATCH4" });
     for (let guard = 0; guard < 60_000; guard++) {
       const g = holder.g!;
       if (g.screen?.kind === "raceover") return g;
