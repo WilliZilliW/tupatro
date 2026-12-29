@@ -150,7 +150,8 @@ describe("a bot remembers who has run out of what", () => {
   });
 });
 
-describe("the declaration counts tricks, not short suits", () => {
+describe("the declaration weighs the whole hand", () => {
+  const power = (hand: Card[]) => handPower(st({ hands: [[], [], [], hand] }), ME);
   const declare = (hand: string) => aiDeclare(st({ hands: [[], [], [], cards(hand)] }), ME);
 
   it("does not call rami on two aces and small cards, however short the suits", () => {
@@ -159,10 +160,42 @@ describe("the declaration counts tricks, not short suits", () => {
     expect(declare("SAQ HAQ D3 C98765432")).toBe("nolo");
   });
 
-  it("calls it when court cards stand behind the aces", () => {
-    const hand = "SAK HAJ D3 C98765432";
-    expect(handPower(st({ hands: [[], [], [], cards(hand)] }), ME)).toBe(RAMI_POWER);
-    expect(declare(hand)).toBe("rami");
+  it("calls it from the limit up, and the last half point can be a nine", () => {
+    expect(power(cards("SAQ5 HK93 DA842 C763"))).toBe(RAMI_POWER);
+    expect(declare("SAQ5 HK93 DA842 C763")).toBe("rami");
+    expect(declare("SAQ5 HK83 DA842 C763")).toBe("nolo");
+  });
+
+  it.each([
+    ["SA", 3],
+    ["SK", 2],
+    ["SQ", 1.5],
+    ["SJ", 1],
+    ["ST", 0.5],
+    ["S9", 0.5],
+    ["S8", 0],
+  ])("counts %s as %d", (one, worth) => {
+    const rest = " H234 D234 C234";
+    expect(power(cards(one + "32" + rest))).toBe(worth);
+  });
+
+  it("takes off half a point for one or two cards in a suit, and one for none", () => {
+    expect(power(cards("SAQ5 HK93 DA842 C763"))).toBe(10);
+    expect(power(cards("SAQ53 HK93 DA842 C76"))).toBe(9.5);
+    expect(power(cards("SAQ53 HK973 DA842 C6"))).toBe(9.5);
+    expect(power(cards("SAQ53 HK9763 DA842"))).toBe(9);
+  });
+
+  it("gives a long suit nothing beyond its cards", () => {
+    expect(power(cards("SA234 H234 D234 C234"))).toBe(3);
+    expect(power(cards("SA2345678 H234 D234 C234"))).toBe(3);
+  });
+
+  it("lets a wild card stop every suit and a stone card none", () => {
+    const three = cards("S234 H234 D234 C23");
+    expect(power(three)).toBe(-0.5);
+    expect(power([...three, { ...C("S", 5), enh: "wild" }])).toBe(0);
+    expect(power([...three, { ...C("C", 5), enh: "stone" }])).toBe(-0.5);
   });
 });
 
@@ -328,7 +361,8 @@ describe("a stone card", () => {
   const hand = [C("S", 13), seven];
 
   it("is worth nothing to a rami", () => {
-    expect(handPower(st({ hands: [[], [], [], [stone("S", 14), C("H", 14)]] }), ME)).toBe(3);
+    const power = (hand: Card[]) => handPower(st({ hands: [[], [], [], hand] }), ME);
+    expect(power([stone("S", 14), C("H", 14)])).toBe(power([C("H", 14)]));
   });
 
   it("is the first a partner gives a soloist", () => {

@@ -43,7 +43,7 @@ screens English output for.
 npm run dev        # Vite dev server with HMR on http://localhost:5173
 npm run build      # tsc -b && vite build -> dist/
 npm run preview    # serve the production build locally
-npm test           # vitest run — 3,347 permanent tests in the last reported run
+npm test           # vitest run — 3,357 permanent tests in the last reported run
 npm run test:watch # vitest in watch mode
 npm run typecheck  # tsc -b --noEmit
 npm run lint       # eslint
@@ -1098,12 +1098,12 @@ the README). It reuses `raceDeal`, `raceBase`, `raceScores`, `target`, the `race
   and stopping declarations at first rami remain separate gaps. Both-defender sooli is covered
   below for both match modes.
   **The reset raised `NET_VERSION` to 3; that version is historical now.** v2 peers still bank
-  cumulative points and would desync on the first reset. Current version **21** also requires the
+  cumulative points and would desync on the first reset. Current version **22** also requires the
   match-sooli rules (v4's), the room-first lobby roster (v5's), the `local` classification of
   `leaveChallenge` (v6's), bot sooli in the main run (v7's), the shared table's own `table`
   message (v8's), the fourth challenge id `"tupatro"` (v9's), Ikiliikkuja's own draw for the ♣K
   (v10's), the guest `resume`/`catchup` pair (v11's) and a second human playing
-  Rock-Paper-Scissors (v12's), rank breaking a same-throw Rock-Paper-Scissors round (v13's) and Politix's lobby seating, hash input and per-action comparison (v14's) and Politix's automatic draw at the start of every turn with `pxPass` in place of `pxDraw` (v15's) and Politix's player count (v16's) and Politix's turn continuing after a special-only play (v17's) and Politix's surplus return, turn continuing after a take and one kind of card per play (v18's) and Politix's table refilled at turn end (v19's) and Politix ending on End turn (v20's) and bots that look ahead with the partner's own choice of sooli card (v21's); hello, invitation and room-version gates
+  Rock-Paper-Scissors (v12's), rank breaking a same-throw Rock-Paper-Scissors round (v13's) and Politix's lobby seating, hash input and per-action comparison (v14's) and Politix's automatic draw at the start of every turn with `pxPass` in place of `pxDraw` (v15's) and Politix's player count (v16's) and Politix's turn continuing after a special-only play (v17's) and Politix's surplus return, turn continuing after a take and one kind of card per play (v18's) and Politix's table refilled at turn end (v19's) and Politix ending on End turn (v20's) and bots that look ahead with the partner's own choice of sooli card (v21's) and the count they declare rami by (v22's); hello, invitation and room-version gates
   keep older builds out. A reducer rule change
   can require a network-version bump even with an unchanged wire shape.
 - **The board is a fifth key, `tupatro-tuppi-v1`**, and `readRaceScores`/`writeRaceScores` take the
@@ -1716,7 +1716,7 @@ or marking itself this game's own. Two phases, `pxturn` and `pxdiscard` (every t
 lobby since `2026-11-04-politix-multiplayer-lobby`** (reversing the single-player-only line of both
 earlier Politix specs): `LobbyId` gained `"politix"`, `playsChair` in `net/seating.ts` seats the first
 `pxPlayers` chairs (the lobby's own 2, 3 or 4 picker), `hashState` appends a Politix component only when `g.politix` is set, `hashAfter` makes the
-seven Politix and trick-end actions ask for a comparison, and `NET_VERSION` is 21 (v19 refills the table at turn end, not after a take; v20 ends the game on End turn; v21 is the tuppi bots'). The game's `pxMove`
+seven Politix and trick-end actions ask for a comparison, and `NET_VERSION` is 22 (v19 refills the table at turn end, not after a take; v20 ends the game on End turn; v21 and v22 are the tuppi bots'). The game's `pxMove`
 AI plays an empty playing chair, only the viewing seat's hand is drawn, and a networked game files no
 board row. Every other mode's saves are untouched; no screen precedes its result, so `"politix"` is in
 `Dropped` and `rehydrate` refuses a payload naming it. Its board is the ninth a component reads
@@ -1780,12 +1780,12 @@ offers for nolo or the declaring pair.
 Neither target nor scoring changed: Race stays cumulative to 12,000 with bust 0; Traditional
 stays reset-banked to 52 with raw sooli values 24 held / 24 to the declarers on a bust.
 [README balance](README.md#the-race) records the measurement of 29 December 2026:
-2,400 matches / 29,810 deals, all completed, with bots that look ahead. Policy A uses AI
+2,400 matches / 29,620 deals, all completed, with bots that look ahead. Policy A uses AI
 declaration/card play at the human seat but declines human sooli; it is not fully symmetric. Its
-Traditional median is 22 deals (mean 29.1475, maximum 159), Race median eight (mean 7.8775). The
-medians of 30 and 30.5 are the older bots', not current. In Traditional A, 53/138 bot attempts
-busted: conservative does not mean optimal. Main-game `SEED0`…`SEED199` is **1,519 deals, mean
-739.877551**. A figure here must agree with the README's — they disagreed for one commit, which is
+Traditional median is 22 deals (mean 29.4675, maximum 203), Race median eight (mean 7.8225). The
+medians of 30 and 30.5 are the older bots', not current. In Traditional A, 66/154 bot attempts
+busted: conservative does not mean optimal. Main-game `SEED0`…`SEED199` is **1,534 deals, mean
+720.659061**. A figure here must agree with the README's — they disagreed for one commit, which is
 what withdrew an earlier one.
 
 `laydown.ts` is the rule and the reducer is its authority: the `layCards` case re-runs
@@ -1892,7 +1892,7 @@ Current measured figures are in the README. Update them when balance changes.
 
 ## Tests
 
-3,347 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
+3,357 permanent tests passed in the last reported run, Vitest + Testing Library, co-located
 with the code they cover. Final both-defenders gates passed; browser probes covered both locales
 and match modes at 1280×500 and 390×844. The spec records the verification limits.
 
@@ -2038,6 +2038,13 @@ out for every card on offer, and the best average in `dealPoints` wins. Five thi
 
 It costs about a millisecond a card, which is why the seeded suites carry their own timeouts.
 
+**What a bot declares is a count of the hand, `handPower` against `RAMI_POWER`, and the panel shows the
+player the same one** — so `declare.fine` in both catalogues changes with it. It is not played out
+like the cards are: imagining the deal both ways, and fitting every rank and the shape, measured no
+better than the round numbers a person can be told. Extra points for a long suit, a stopper or two
+honours together measured the same or worse, because the middle cards and the short suits already say it.
+Changing the count is a `NET_VERSION` bump, as every peer runs `aiDeclare` for itself.
+
 **`src/index.css` is hand-formatted and excluded from Prettier.** It is one deliberately compact
 stylesheet, and it targets `#app` and `#declpanel` by id — those two ids are load-bearing.
 Everything else is classes.
@@ -2155,7 +2162,7 @@ terminal and nothing re-offers an invitation, so a drop there still ends the gam
 before this for the cases it still does not cover stands unchanged: the code where a latecomer can
 read it (`NetBanner` draws `net.room` as text while live) and an honest refusal on the window that
 arrives too late (`SessionStatus`'s `refused` member, `guestSession` mapping a `bye` **before**
-`welcomed()` to it and one after to `dropped`). The current version is **21** — see the two version
+`welcomed()` to it and one after to `dropped`). The current version is **22** — see the two version
 paragraphs above, and `docs/multiplayer.md`.
 
 **The lobby's Start stays enabled while a match is under way, and the new return button makes that

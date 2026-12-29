@@ -265,7 +265,7 @@ export const en: Catalogue = {
   "declare.ramiAlready": "Rami has already been shown, so this deal is rami regardless.",
   "declare.forcedRami": "The boss forces you to show rami.",
   "declare.forcedNolo": "The boss forces you to show nolo.",
-  "declare.fine": "Hearts or diamonds = <b>rami</b>, collect 7 of the 13 tricks. Spades or clubs = <b>nolo</b>, dodge them. Rami wins if even one player shows it. Strength: ace 3, king 2, queen 1, jack ½ — rami is worth it from 8.5 up.",
+  "declare.fine": "Hearts or diamonds = <b>rami</b>, collect 7 of the 13 tricks. Spades or clubs = <b>nolo</b>, dodge them. Rami wins if even one player shows it. Strength: ace 3, king 2, queen 1½, jack 1, ten and nine ½. A suit of one or two cards takes off ½, a missing suit 1. Rami is worth it from 10 up.",
   "sooli.title": "Sooli?",
   "sooli.priority": "House rule: humans first, then bots. Within each group, offers follow declaration order clockwise from the dealer's left. First acceptance settles the soloist; passing offers the next defender a turn.",
   "sooli.body": "{who} declared rami. One player of the defending pair may choose to play <b>alone</b> against them. Your partner leaves their cards on the table and you must not take a single trick. You trade one card with your partner blind, each of you choosing what to give, the ace is the <b>lowest</b> card in a sooli, and you always play last. A sooli is only worth it on an exceptionally low hand — the declarers lead low cards to force a trick on you. Look at your hand below.",

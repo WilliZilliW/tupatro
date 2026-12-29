@@ -14,16 +14,29 @@ import type { Card, GameState, Seat, Suit } from "./types";
    the functions stay pure and the run stays reproducible. */
 
 /* What a hand is worth when choosing between rami and nolo: the cards that take
-   tricks, and nothing else. A suit of one card or none used to count a point
-   here; a short suit wins nothing in a game with no trump. */
+   tricks, less the suits the others can run. Weights are rounded from a fit on
+   40,000 real decisions, each played out both as rami and as nolo.
+
+   The middle cards are what the older count missed: once the ace and the king
+   have drawn the others' high cards, a queen, a ten or a nine takes a trick. A
+   short suit costs, because there is nothing left in it to stop a long one
+   with. A long suit needs no points of its own: its cards are counted already,
+   and thirteen cards with a long suit have a short one too. */
+const POWER: Partial<Record<number, number>> = { 14: 3, 13: 2, 12: 1.5, 11: 1, 10: 0.5, 9: 0.5 };
+
 export function handPower(g: Pick<GameState, "hands">, p: Seat): number {
-  const worth: Partial<Record<number, number>> = { 14: 3, 13: 2, 12: 1, 11: 0.5 };
-  return g.hands[p].reduce((s, c) => s + (isStone(c) ? 0 : (worth[c.r] ?? 0)), 0);
+  const hand = g.hands[p];
+  const cards = hand.reduce((s, c) => s + (isStone(c) ? 0 : (POWER[c.r] ?? 0)), 0);
+  const holes = SUITS.reduce((s, suit) => {
+    const held = hand.filter((c) => matchesSuit(c, suit)).length;
+    return s + (held === 0 ? 1 : held <= 2 ? 0.5 : 0);
+  }, 0);
+  return cards - holes;
 }
 
-/* Measured against the threshold it replaced and against stricter and looser
-   ones, on the same deals from both sides — see the README. */
-export const RAMI_POWER = 8.5;
+/* Measured against the limit it replaced and against stricter and looser ones,
+   on the same deals from both sides — see the README. */
+export const RAMI_POWER = 10;
 
 export function aiDeclare(g: Pick<GameState, "hands">, p: Seat): "rami" | "nolo" {
   return handPower(g, p) >= RAMI_POWER ? "rami" : "nolo";

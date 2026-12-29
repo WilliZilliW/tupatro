@@ -1296,19 +1296,20 @@ describe.each(LOCALE_ORDER)("rendering (%s)", (locale) => {
   /* The limit the panel tells the player is the one the bots declare by. */
   it("calls a hand good for rami from the bots' own limit", () => {
     const at = (rank: number) => {
-      const hand = [card("S", 14), card("S", 13), card("H", 14), card("H", rank)];
+      const low = (["S", "H", "D", "C"] as const).flatMap((suit) => [card(suit, 2), card(suit, 3)]);
+      const hand = [card("S", 14), card("S", 13), card("H", 14), card("D", 12), card("C", rank)];
       const g = loadedState({
         phase: "declare",
         boss: null,
-        hands: [hand, [], [], []] as GameState["hands"],
+        hands: [[...hand, ...low], [], [], []] as GameState["hands"],
       });
       const { container, unmount } = renderWith(g, <Panels />, locale, 0);
       const line = container.querySelector(".ln b")!.textContent;
       unmount();
       return line;
     };
-    expect(at(11)).toBe(formatNumber(locale, 8.5) + translate(locale, "declare.powerGood"));
-    expect(at(10)).toBe(formatNumber(locale, 8) + translate(locale, "declare.powerWeak"));
+    expect(at(10)).toBe(formatNumber(locale, 10) + translate(locale, "declare.powerGood"));
+    expect(at(8)).toBe(formatNumber(locale, 9.5) + translate(locale, "declare.powerWeak"));
   });
 
   /* Hand.tsx carried the same dead gate, and the panel assertions above do not
